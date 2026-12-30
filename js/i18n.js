@@ -1,8 +1,9 @@
 // Englisch ist die Quellsprache: T`Chapter ${n}` sucht "Chapter {0}" im Woerterbuch der gewaehlten Sprache und faellt sonst auf Englisch zurueck.
 // Neue Sprache: www/js/lang/<code>.js anlegen und hier in LANGS und DICT eintragen. npm test meldet fehlende Texte.
-import de from './lang/de.js';
+import deUi from './lang/de.js'; import deStory from './lang/de.story.js';
+const de = { ...deUi, ...deStory };
 export const LANGS = { en: 'English', de: 'Deutsch' }, DICT = { de };
-const FIELDS = new Set(['name', 'title', 'role', 'desc', 'bio', 'label', 'story']), data = [];
+const FIELDS = new Set(['name', 'title', 'role', 'desc', 'bio', 'label', 'story', 'lines']), data = [];
 export let lang = 'en';
 const look = k => DICT[lang]?.[k] ?? k;
 export const T = (s, ...v) => look(typeof s === 'string' ? s : s.reduce((a, p, i) => a + `{${i - 1}}` + p)).replace(/\{(\d)\}/g, (_, i) => v[i]);

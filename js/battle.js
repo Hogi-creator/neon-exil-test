@@ -3,6 +3,8 @@ import { ELEMENTS, STATUS } from './data.js';
 export function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 export const elemMod = (a, b) => ELEMENTS[a].beats === b ? 1.3 : ELEMENTS[b].beats === a ? .8 : 1;
 
+export const FRONT = .75; // Anteil der Einzelangriffe, die auf die vordere Reihe gehen
+
 export class Battle {
   // allies/waves: [{key,name,el,hp,atk,def,spd,crit,skills,...}]
   constructor(allies, waves, { seed = Date.now(), maxTurns = 300, foeTurnLimit = 0 } = {}) {
@@ -10,7 +12,7 @@ export class Battle {
     this.waves = waves; this.wave = 0; this.result = null; this.damageDone = 0;
     this.units = [...allies.map((u, i) => this.make(u, 0, i)), ...waves[0].map((u, i) => this.make(u, 1, i))];
   }
-  make(u, side, slot) { return { ...u, id: ++this.uid, side, slot, max: Math.round(u.hp), hp: Math.round(u.hp), tm: this.rand() * 200, energy: side ? 0 : 30, cds: u.skills.map(() => 0), st: [], alive: true }; }
+  make(u, side, slot) { return { ...u, id: ++this.uid, side, slot, max: Math.round(u.hp), hp: Math.round(u.hp), tm: this.rand() * 200, energy: side ? 0 : 30, front: slot % 2 === 1, cds: u.skills.map(() => 0), st: [], alive: true }; }
   side(s) { return this.units.filter(u => u.side === s && u.alive); }
   get(id) { return this.units.find(u => u.id === id); }
   has(u, t) { return u.st.find(s => s.type === t); }
@@ -57,7 +59,9 @@ export class Battle {
     const c = this.targets(u, sk);
     if (sk.target === 'ally') return c.reduce((a, b) => b.hp / b.max < a.hp / a.max ? b : a).id;
     if (sk.target !== 'foe') return c[0].id;
-    if (u.side) return c[Math.floor(this.rand() * c.length)].id;
+    if (u.side) { // Gegner greifen meist die vordere Reihe an, solange dort jemand steht
+      const front = c.filter(t => t.front), row = front.length && this.rand() < FRONT ? front : c.filter(t => !t.front), pool = row.length ? row : c; return pool[Math.floor(this.rand() * pool.length)].id;
+    }
     const score = t => elemMod(u.el, t.el) * 1.2 - t.hp / t.max;
     return c.reduce((a, b) => score(b) > score(a) ? b : a).id;
   }
@@ -70,7 +74,7 @@ export class Battle {
       if (sk.cleanse) t.st = t.st.filter(s => STATUS[s.type].good);
       if (sk.energy) t.energy = Math.min(100, t.energy + sk.energy);
       if (sk.heal && t.alive) this.heal(t, t.max * sk.heal, ev);
-      for (const [type, ch, turns, val] of sk.fx) if (val !== 'self' && t.alive && this.rand() < ch * (t.boss && type === 'stun' ? .3 : 1)) this.apply(t, type, turns, val, u, ev);
+      for (const [type, ch, turns, val] of sk.fx) if (val !== 'self' && t.alive && this.rand() < ch * (type !== 'stun' ? 1 : t.boss ? .3 : t.mini ? .6 : 1)) this.apply(t, type, turns, val, u, ev);
     }
     if (sk.drain && dealt) this.heal(u, dealt * sk.drain, ev);
     for (const [type, , turns, val] of sk.fx) if (val === 'self') this.apply(u, type, turns, 0, u, ev);

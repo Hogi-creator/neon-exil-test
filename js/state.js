@@ -1,17 +1,18 @@
 // Spielstand, Fortschritt, Wirtschaft. Ohne DOM.
 import { HEROES, ENEMIES, CHAPTERS, GEAR_SLOTS, RATES, STAR_COST, QUESTS } from './data.js';
 import { T } from './i18n.js'; import { AD_PLACEMENTS } from './monetize.js';
-export const KEY = 'neon-exil-save', AFK_CAP = 12 * 3600e3, RAID_TRIES = 3, RAID_LIMIT = 14, GEAR_MAX = 10, BAG_MAX = 80, FUSE = 5;
+export const KEY = 'neon-exil-save', AFK_CAP = 12 * 3600e3, RAID_TRIES = 3, RAID_LIMIT = 14, GEAR_MAX = 10, BAG_MAX = 80, FUSE = 5, VERSION = '0.4.0';
 const H = 3600e3;
 export const day = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(); };
 export function fresh(now = Date.now()) {
-  return { v: 1, credits: 600, cores: 120, scrap: 20, signals: 0, stage: 1, afk: now, heroes: { vexa: H0(), orin: H0() }, team: ['vexa', 'orin'], gear: [], gid: 0,
-    boosts: { power: 0, loot: 0 }, pity: { e: 0, l: 0 }, daily: null, auto: false, speed: 1, sound: true, seen: {}, guide: 0 };
+  return { v: 1, credits: 600, cores: 120, scrap: 20, signals: 0, stage: 1, afk: now, heroes: { vexa: H0() }, team: ['vexa'], gear: [], gid: 0,
+    boosts: { power: 0, loot: 0 }, pity: { e: 0, l: 0 }, daily: null, auto: false, speed: 1, sound: true, seen: {}, guide: 0, story: true, told: 0, formed: false };
 }
 const H0 = () => ({ lvl: 1, star: 1, shards: 0, gear: {} });
 export function normalize(s, now = Date.now()) {
   const f = fresh(now); s = { ...f, ...s, boosts: { ...f.boosts, ...s.boosts }, pity: { ...f.pity, ...s.pity } };
   if (s.afk > now) s.afk = now; // Uhr zurueckgestellt
+  if (!s.formed) s.team = arrange(s.team); // Spielstaende von vor der Aufstellung
   rollDay(s, now); return s;
 }
 export function rollDay(s, now = Date.now()) { if (s.daily?.day !== day(now)) s.daily = { day: day(now), raid: 0, extraRaid: 0, ads: {}, q: {}, claimed: {} }; return s.daily; }
@@ -36,38 +37,42 @@ export const allyUnits = (s, now, withBoost = true) => s.team.map(k => ({ key: k
 // ---- Kampagne: 10 Level je Kapitel, danach endlos ----
 export function stageInfo(n) {
   const c = Math.floor((n - 1) / 10), i = (n - 1) % 10 + 1, ch = CHAPTERS[c % CHAPTERS.length], deep = c >= CHAPTERS.length;
-  return { n, chapter: c + 1, i, ch, boss: i === 10, label: `${c + 1}-${i}`, name: deep ? T`Deep Net: ${ch.name}` : ch.name };
+  return { n, chapter: c + 1, i, ch, boss: i === 10, mini: i === 5, label: `${c + 1}-${i}`, name: deep ? T`Deep Net: ${ch.name}` : ch.name };
 }
 const foeMult = n => (.42 + .15 * n) * Math.pow(1.016, Math.max(0, n - 10));
 function foe(key, n, k = 1) { const e = ENEMIES[key], m = foeMult(n) * k; return { key, ...e, hp: e.hp * m, atk: e.atk * m, def: e.def * m }; }
 export function stageWaves(n) {
-  const { ch, boss, i } = stageInfo(n), p = j => ch.foes[(n * 7 + j * 5 + (j * n) % 3) % ch.foes.length];
+  const { ch, boss, mini, i } = stageInfo(n), p = j => ch.foes[(n * 7 + j * 5 + (j * n) % 3) % ch.foes.length];
   if (boss) return [[p(0), p(1), p(2)].map(k => foe(k, n, .9)), [foe(ch.boss, n), foe(p(3), n, .8)]];
-  const c = n < 3 ? [1, 2] : n < 6 ? [2, 2] : i < 6 ? [2, 3] : n < 20 ? [3, 3] : [3, 4];
+  if (mini) { // Mini-Boss: verstaerkter Gegner des Kapitels mit eigener Spezialattacke
+    const m = foe(ch.mini.key, n); return [[p(0), p(1)].map(k => foe(k, n)), [foe(p(3) === ch.mini.key ? ch.foes.find(f => f !== ch.mini.key) : p(3), n, .8), { ...m, name: ch.mini.name, mini: 1, hp: m.hp * 2.4, atk: m.atk * 1.1, def: m.def * 1.1, size: m.size * 1.3, skills: [m.skills[0], m.skills[1] || m.skills[0], ch.mini.skill] }]];
+  }
+  const c = n === 1 ? [1, 1] : n === 2 ? [1, 2] : n < 6 ? [2, 2] : i < 6 ? [2, 3] : n < 20 ? [3, 3] : [3, 4];
   return c.map((cnt, w) => Array.from({ length: cnt }, (_, j) => foe(p(j + w * 3), n)));
 }
 // Uebungskampf mit festem Startteam: unabhaengig vom Spielstand, ohne Belohnung
-export const trainUnits = () => { const s = { heroes: { vexa: H0(), orin: H0() }, team: ['vexa', 'orin'], gear: [], boosts: { power: 0 } }; return allyUnits(s); };
+export const trainUnits = () => { const s = { heroes: { vexa: H0() }, team: ['vexa'], gear: [], boosts: { power: 0 } }; return allyUnits(s); };
 export const stagePower = n => { const w = stageWaves(n); return Math.round(Math.max(...w.map(x => x.reduce((a, f) => a + power({ ...f }), 0)))); };
-export function stageReward(n) { const b = n % 10 === 0; return { credits: Math.round((150 + 26 * n) * (b ? 3 : 1)), cores: Math.round((26 + 5 * n) * (b ? 3 : 1)), signals: b ? 5 : n % 2 ? 0 : 1 }; }
-export const STORY_HEROES = { 2: 'lumen', 5: 'brakk', 12: 'mirra', 25: 'echo' };
+export function stageReward(n) { const b = n % 10 === 0, m = n % 10 === 5, k = b ? 3 : m ? 1.8 : 1; return { credits: Math.round((150 + 26 * n) * k), cores: Math.round((26 + 5 * n) * k), signals: b ? 5 : m ? 2 : 0 }; }
+export const STORY_HEROES = { 2: 'orin', 4: 'lumen', 5: 'brakk', 12: 'mirra', 25: 'echo' };
 export function winStage(s, rand = Math.random) {
-  const n = s.stage, r = stageReward(n), out = { ...r, gear: [], hero: null };
-  give(s, r); if (n % 3 === 0 || n % 10 === 0) out.gear.push(dropGear(s, n, rand, n % 10 === 0 ? 1 : 0));
-  if (STORY_HEROES[n]) { out.hero = STORY_HEROES[n]; if (!s.heroes[out.hero]) { s.heroes[out.hero] = H0(); if (s.team.length < 4) s.team.push(out.hero); } else s.heroes[out.hero].shards += 20; }
-  if (n === 2 && !s.guide) { out.signals += 5; out.gear.push(welcome(s, 5)); }
+  const n = s.stage, r = stageReward(n), out = { ...r, gear: [], hero: null, isNew: false };
+  give(s, r); if (n % 10 % 3 === 0 || n % 5 === 0) out.gear.push(dropGear(s, n, rand, n % 10 === 0 ? 1 : 0));
+  if (STORY_HEROES[n]) { out.hero = STORY_HEROES[n]; if (!s.heroes[out.hero]) { out.isNew = true; s.heroes[out.hero] = H0(); join(s, out.hero); } else s.heroes[out.hero].shards += 20; }
+  if (n === 2 && !s.guide) { out.signals += 5; out.gear.push(...welcome(s, 5)); }
   s.stage++; quest(s, 'win'); return out;
 }
 // Willkommenspaket fuer die Menuefuehrung. guide: 0 = noch nicht, 1 = Funk erklaeren, 2 = Ausruestung erklaeren, 3 = fertig.
 // Die Waffe ist immer besser als die getragene, damit das gefuehrte Anlegen nie schadet.
 export function welcome(s, chips) {
   const cur = s.gear.find(g => g.id === s.heroes.vexa.gear.weapon), g = { id: ++s.gid, slot: 'weapon', rar: Math.max(1, cur?.rar || 0), lvl: cur ? Math.min(GEAR_MAX, cur.lvl + 1) : 0 };
-  s.gear.push(g); s.signals += chips; s.guide = 1; s.gift = g.id; return g;
+  const rest = ['armor', 'implant', 'chip'].map(slot => ({ id: ++s.gid, slot, rar: 0, lvl: 0 })); // je ein graues Teil, damit alle Plaetze erklaert werden koennen
+  s.gear.push(g, ...rest); s.signals += chips; s.guide = 1; s.gift = g.id; return [g, ...rest];
 }
 export const give = (s, r) => { for (const k of ['credits', 'cores', 'signals', 'scrap']) s[k] += r[k] || 0; };
 
 // ---- AFK ----
-export const afkRate = s => ({ credits: 420 * (1 + s.stage * .16), cores: 72 * (1 + s.stage * .16), signals: .5, scrap: 4 + s.stage * .15 }); // je Stunde
+export const afkRate = s => ({ credits: 420 * (1 + s.stage * .16), cores: 72 * (1 + s.stage * .16), signals: .25, scrap: 4 + s.stage * .15 }); // je Stunde
 export function afkPending(s, now = Date.now()) {
   const ms = Math.max(0, Math.min(AFK_CAP, now - s.afk)); return { ms, full: ms >= AFK_CAP, ...lootFor(s, ms, now - ms, now) };
 }
@@ -93,7 +98,17 @@ export function warp(s, rand = Math.random, now = Date.now()) {
 export const levelCost = l => ({ credits: Math.round(55 * Math.pow(l, 1.32)), cores: Math.round(10 * Math.pow(l, 1.3)) });
 export function levelUp(s, k) { const h = s.heroes[k], c = levelCost(h.lvl); if (h.lvl >= levelCap(h) || s.credits < c.credits || s.cores < c.cores) return false; s.credits -= c.credits; s.cores -= c.cores; h.lvl++; quest(s, 'level'); return true; }
 export function starUp(s, k) { const h = s.heroes[k], c = STAR_COST[h.star]; if (!c || h.shards < c) return false; h.shards -= c; h.star++; return true; }
-export function toggleTeam(s, k) { const i = s.team.indexOf(k); if (i >= 0) { if (s.team.length < 2) return false; s.team.splice(i, 1); } else { if (s.team.length >= 4) return false; s.team.push(k); } return true; }
+export function toggleTeam(s, k) { const i = s.team.indexOf(k); if (i >= 0) { if (s.team.length < 2) return false; s.team.splice(i, 1); } else { if (s.team.length >= 4) return false; join(s, k); return true; } if (!s.formed) s.team = arrange(s.team); return true; }
+// Aufstellung: Platz 0 und 2 stehen hinten, 1 und 3 vorne. Bis der Spieler selbst umstellt (formed), ordnet das Spiel die Robusten nach vorn.
+export const isFront = i => i % 2 === 1;
+export function arrange(team) {
+  const tough = k => (HEROES[k].tank ? 1e6 : HEROES[k].healer ? -1e6 : 0) + HEROES[k].hp * (100 + HEROES[k].def), n = Math.floor(team.length / 2), front = [...team].sort((a, b) => tough(b) - tough(a)).slice(0, n), back = team.filter(k => !front.includes(k));
+  return team.map((_, i) => isFront(i) ? front[(i - 1) / 2] : back[i / 2]);
+}
+function join(s, k) { if (s.team.length < 4) { s.team.push(k); if (!s.formed) s.team = arrange(s.team); } }
+// Direkter Tausch: neu uebernimmt den Platz von alt
+export function swapIn(s, k, out) { const i = s.team.indexOf(out); if (i < 0 || s.team.includes(k) || !s.heroes[k]) return false; s.team[i] = k; if (!s.formed) s.team = arrange(s.team); return true; }
+export function swapPlaces(s, a, b) { if (!s.team[a] || !s.team[b] || a === b) return false; [s.team[a], s.team[b]] = [s.team[b], s.team[a]]; s.formed = true; return true; }
 
 // ---- Funk (nur erspielbare Funkchips, kein Kauf) ----
 // sure = gefuehrter erster Funk: Seltenheit wird normal gewuerfelt, aber es kommt ein Held, der noch fehlt
@@ -104,7 +119,7 @@ export function recruit(s, n, rand = Math.random, sure = false) {
     if (s.pity.l >= 50) rar = 3; else if (s.pity.e >= 10 && rar < 2) rar = 2;
     if (rar >= 2) s.pity.e = 0; if (rar === 3) s.pity.l = 0;
     const all = Object.keys(HEROES).filter(k => HEROES[k].rar === rar), miss = sure ? Object.keys(HEROES).filter(k => !s.heroes[k]) : [], same = miss.filter(k => HEROES[k].rar === rar), pool = same.length ? same : miss.length ? miss : all, key = pool[Math.floor(rand() * pool.length)], isNew = !s.heroes[key];
-    if (isNew) { s.heroes[key] = H0(); if (s.team.length < 4) s.team.push(key); } else s.heroes[key].shards += 20;
+    if (isNew) { s.heroes[key] = H0(); join(s, key); } else s.heroes[key].shards += 20;
     out.push({ key, rar: HEROES[key].rar, isNew });
   }
   quest(s, 'recruit', n); return out;
