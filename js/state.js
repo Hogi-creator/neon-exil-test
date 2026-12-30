@@ -1,21 +1,25 @@
 // Spielstand, Fortschritt, Wirtschaft. Ohne DOM.
-import { ELEMENTS, HEROES, ENEMIES, CHAPTERS, GEAR_SLOTS, RATES, STAR_COST, QUESTS } from './data.js';
+import { ELEMENTS, HEROES, ENEMIES, CHAPTERS, GEAR_SLOTS, RATES, STAR_COST, QUESTS, WEEKLY, ACHIEVEMENTS } from './data.js';
 import { T } from './i18n.js'; import { AD_PLACEMENTS } from './monetize.js';
-export const KEY = 'neon-exil-save', AFK_CAP = 12 * 3600e3, RAID_TRIES = 3, RAID_LIMIT = 14, GEAR_MAX = 10, BAG_MAX = 80, FUSE = 5, VERSION = '0.5.0';
+export const KEY = 'neon-exil-save', AFK_CAP = 12 * 3600e3, RAID_TRIES = 3, RAID_LIMIT = 14, GEAR_MAX = 10, BAG_MAX = 80, FUSE = 5, VERSION = '0.6.0';
 const H = 3600e3;
 export const day = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(); };
 export function fresh(now = Date.now()) {
   return { v: 1, credits: 600, cores: 120, scrap: 20, signals: 0, stage: 1, afk: now, heroes: { vexa: H0() }, team: ['vexa'], gear: [], gid: 0,
-    boosts: { power: 0, loot: 0 }, pity: { e: 0, l: 0 }, daily: null, auto: false, speed: 1, sound: true, seen: {}, guide: 0, story: true, told: 0, formed: false };
+    boosts: { power: 0, loot: 0 }, pity: { e: 0, l: 0 }, daily: null, weekly: null, life: {}, got: {}, auto: false, speed: 1, sound: true, seen: {}, guide: 0, story: true, told: 0, formed: false };
 }
 const H0 = () => ({ lvl: 1, star: 1, shards: 0, gear: {} });
 export function normalize(s, now = Date.now()) {
-  const f = fresh(now); s = { ...f, ...s, boosts: { ...f.boosts, ...s.boosts }, pity: { ...f.pity, ...s.pity } };
+  const f = fresh(now); s = { ...f, ...s, boosts: { ...f.boosts, ...s.boosts }, pity: { ...f.pity, ...s.pity }, life: { ...s.life }, got: { ...s.got } };
   if (s.afk > now) s.afk = now; // Uhr zurueckgestellt
   if (!s.formed) s.team = arrange(s.team); // Spielstaende von vor der Aufstellung
   rollDay(s, now); return s;
 }
-export function rollDay(s, now = Date.now()) { if (s.daily?.day !== day(now)) s.daily = { day: day(now), raid: 0, extraRaid: 0, ads: {}, q: {}, claimed: {} }; return s.daily; }
+export const week = (t = Date.now()) => { const d = new Date(t); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return day(d); }; // Montag der Woche
+export function rollDay(s, now = Date.now()) {
+  if (s.daily?.day !== day(now)) { s.daily = { day: day(now), raid: 0, extraRaid: 0, ads: {}, q: {}, claimed: {} }; s.life.days = (s.life.days || 0) + 1; }
+  if (s.weekly?.week !== week(now)) s.weekly = { week: week(now), q: {}, claimed: {} }; return s.daily;
+}
 
 // Regel: Boosts gelten nur fuer den eigenen Fortschritt. Kaempfe gegen andere Spieler (Arena) nehmen immer arenaUnits().
 export const arenaUnits = s => allyUnits(s, Date.now(), false);
@@ -142,13 +146,26 @@ export function dropGear(s, n, rand = Math.random, min = 0) {
 }
 export const usedGear = s => new Map(Object.entries(s.heroes).flatMap(([k, h]) => Object.values(h.gear).filter(Boolean).map(id => [id, k])));
 export function equip(s, k, id) { const g = s.gear.find(x => x.id === id), o = usedGear(s).get(id); if (o) delete s.heroes[o].gear[g.slot]; s.heroes[k].gear[g.slot] = id; }
-export function autoEquip(s, k) {
-  const used = usedGear(s); let ch = 0;
-  for (const slot in GEAR_SLOTS) { const best = s.gear.filter(g => g.slot === slot && (!used.has(g.id) || used.get(g.id) === k)).sort((a, b) => gearValue(b) - gearValue(a))[0]; if (best && s.heroes[k].gear[slot] !== best.id) { s.heroes[k].gear[slot] = best.id; ch++; } }
-  return ch;
+// Bestes Teil, das k ohne Nachteil fuers Team tragen kann: freie Teile, fuer Teamhelden auch die von Ersatzhelden. null = traegt schon das beste
+export function betterGear(s, k, slot, used = usedGear(s)) {
+  const cur = s.gear.find(g => g.id === s.heroes[k].gear[slot]), inTeam = s.team.includes(k), free = g => { const o = used.get(g.id); return !o || (inTeam && !s.team.includes(o)); };
+  const best = s.gear.filter(g => g.slot === slot && free(g)).sort((a, b) => gearValue(b) - gearValue(a))[0]; return best && (!cur || gearValue(best) > gearValue(cur)) ? best : null;
 }
+export function autoEquip(s, k) { let ch = 0; for (const slot in GEAR_SLOTS) { const g = betterGear(s, k, slot); if (g) { equip(s, k, g.id); ch++; } } return ch; }
+export function strip(s, keys = Object.keys(s.heroes)) { let n = 0; for (const k of keys) { n += Object.values(s.heroes[k].gear).filter(Boolean).length; s.heroes[k].gear = {}; } return n; }
+// Alle legen ab, das Team bekommt je Platz die besten Teile: Waffe an den hoechsten Angriff, Panzerung an die meisten LP usw.
+export function equipTeam(s) {
+  strip(s); for (const slot in GEAR_SLOTS) {
+    const st = GEAR_SLOTS[slot].stat, who = [...s.team].sort((a, b) => heroStats(s, b)[st] - heroStats(s, a)[st]);
+    s.gear.filter(g => g.slot === slot).sort((a, b) => gearValue(b) - gearValue(a)).slice(0, who.length).forEach((g, i) => { s.heroes[who[i]].gear[slot] = g.id; });
+  }
+}
+// Was lohnt sich gerade? Ersatzhelden teilen das Level, deshalb zaehlen bei ihnen nur Sterne
+export function canLevel(s, k) { const l = heroLevel(s, k), c = levelCost(l); return l < levelCap(s.heroes[k]) && s.credits >= c.credits && s.cores >= c.cores; }
+export const canStar = (s, k) => { const h = s.heroes[k], c = STAR_COST[h.star]; return !!c && h.shards >= c; };
+export const canImprove = (s, k) => !!s.heroes[k] && (canStar(s, k) || (s.team.includes(k) && (canLevel(s, k) || Object.keys(GEAR_SLOTS).some(slot => betterGear(s, k, slot)))));
 export const gearCost = g => ({ credits: Math.round(140 * (g.rar + 1) * Math.pow(g.lvl + 1, 1.3)), scrap: (g.rar + 1) * (g.lvl + 1) });
-export function upgradeGear(s, id) { const g = s.gear.find(x => x.id === id), c = gearCost(g); if (g.lvl >= GEAR_MAX || s.credits < c.credits || s.scrap < c.scrap) return false; s.credits -= c.credits; s.scrap -= c.scrap; g.lvl++; return true; }
+export function upgradeGear(s, id) { const g = s.gear.find(x => x.id === id), c = gearCost(g); if (g.lvl >= GEAR_MAX || s.credits < c.credits || s.scrap < c.scrap) return false; s.credits -= c.credits; s.scrap -= c.scrap; g.lvl++; quest(s, 'gear'); return true; }
 export const salvageValue = g => [3, 8, 20, 50][g.rar] + g.lvl * (g.rar + 1) * 2;
 export function salvage(s, id) { const i = s.gear.findIndex(x => x.id === id); if (i < 0 || usedGear(s).has(id)) return 0; const v = salvageValue(s.gear[i]); s.gear.splice(i, 1); s.scrap += v; return v; }
 // Teile, die das Team noch gebrauchen kann: bessere als die getragenen. Sie werden weder verschmolzen noch gesammelt zerlegt.
@@ -171,7 +188,7 @@ export function fuseBase(s, slot, rar) {
 export function fusable(s, slot, rar) { const base = fuseBase(s, slot, rar), use = spare(s).filter(g => g.slot === slot && g.rar === rar); return { base, use, n: use.length + (base ? 1 : 0) }; }
 export function fuse(s, slot, rar) {
   const { base, use, n } = fusable(s, slot, rar); if (rar >= 3 || n < FUSE) return null;
-  const g = base || use[0], gone = new Set(use.filter(x => x !== g).slice(0, FUSE - 1).map(x => x.id)); s.gear = s.gear.filter(x => !gone.has(x.id)); g.rar++; return g;
+  const g = base || use[0], gone = new Set(use.filter(x => x !== g).slice(0, FUSE - 1).map(x => x.id)); s.gear = s.gear.filter(x => !gone.has(x.id)); g.rar++; quest(s, 'fuse'); return g;
 }
 // Von unten nach oben, damit frisch Verschmolzenes gleich weiterzaehlt. Liefert nur, was am Ende uebrig ist.
 export function fuseAll(s) {
@@ -187,14 +204,42 @@ export const raidLeft = s => !raidOpen(s) ? 0 : RAID_TRIES + s.daily.extraRaid -
 export function raidReward(s, frac, rand = Math.random) {
   const tier = RAID_TIERS.filter(t => frac >= t - 1e-9).length, n = Math.max(6, s.stage);
   const r = { tier, credits: Math.round((100 + 45 * n) * tier), scrap: 6 * tier, signals: tier >= 5 ? 3 : tier >= 3 ? 2 : tier ? 1 : 0, gear: [] };
-  give(s, r); if (tier >= 2) r.gear.push(dropGear(s, n + tier * 5, rand, tier >= 4 ? 1 : 0)); return r;
+  if (tier >= 5) quest(s, 'raidMax'); give(s, r); if (tier >= 2) r.gear.push(dropGear(s, n + tier * 5, rand, tier >= 4 ? 1 : 0)); return r;
 }
 
-// ---- Tagesziele und Werbung ----
-export function quest(s, id, n = 1) { rollDay(s); s.daily.q[id] = (s.daily.q[id] || 0) + n; }
+// ---- Ziele (Tag, Woche, Erfolge) und Werbung ----
+export function quest(s, id, n = 1) { rollDay(s); for (const q of [s.daily.q, s.weekly.q, s.life]) q[id] = (q[id] || 0) + n; }
 // Das Raid-Ziel erscheint erst, wenn der Raid frei ist
 export const quests = s => QUESTS.filter(q => q.id !== 'raid' || raidOpen(s));
-export const questDone = (s, q) => (s.daily.q[q.id] || 0) >= q.need;
-export function claimQuest(s, id) { const q = QUESTS.find(x => x.id === id); if (s.daily.claimed[id] || !questDone(s, q)) return null; s.daily.claimed[id] = 1; const r = { credits: 200 + 40 * s.stage, signals: 1 }; give(s, r); return r; }
+const achieved = {
+  stage: s => s.stage - 1, heroes: s => Object.keys(s.heroes).length, lvl: s => Math.max(...Object.values(s.heroes).map(h => h.lvl)), star: s => Math.max(...Object.values(s.heroes).map(h => h.star)),
+  leg: s => s.gear.filter(g => g.rar === 3).length, max: s => s.gear.filter(g => g.lvl >= GEAR_MAX).length,
+};
+// Einheitliche Liste je Art ('day', 'week', 'ach'): n = Fortschritt, need = Ziel, done = abgeholt, ready = abholbar
+export const GOALS = ['day', 'week', 'ach'];
+export function goals(s, kind) {
+  if (kind === 'ach') return ACHIEVEMENTS.map(a => {
+    const got = s.got[a.id] || 0, done = got >= a.tiers.length, need = a.tiers[Math.min(got, a.tiers.length - 1)], n = (achieved[a.id] || (x => x.life[a.id] || 0))(s);
+    return { id: a.id, name: a.name, n: Math.min(n, need), need, done, ready: !done && n >= need, tier: got + 1, tiers: a.tiers.length, reward: goalReward(s, kind, got + 1) };
+  });
+  const box = kind === 'day' ? s.daily : s.weekly;
+  return (kind === 'day' ? QUESTS : WEEKLY).filter(q => q.id !== 'raid' || raidOpen(s)).map(q => { const n = box.q[q.id] || 0, done = !!box.claimed[q.id]; return { id: q.id, name: q.name, n: Math.min(n, q.need), need: q.need, done, ready: !done && n >= q.need, reward: goalReward(s, kind) }; });
+}
+export function goalReward(s, kind, tier = 1) {
+  if (kind === 'day') return { credits: 200 + 40 * s.stage, signals: 1 };
+  if (kind === 'week') return { credits: 600 + 100 * s.stage, signals: 1, scrap: 30 };
+  return { credits: (300 + 40 * s.stage) * tier, signals: tier > 1 ? 1 : 0, scrap: 20 * tier };
+}
+export const goalsReady = (s, kind) => goals(s, kind).some(g => g.ready);
+export function claimGoal(s, kind, id) {
+  const g = goals(s, kind).find(x => x.id === id); if (!g?.ready) return null;
+  if (kind === 'ach') s.got[id] = g.tier; else (kind === 'day' ? s.daily : s.weekly).claimed[id] = 1;
+  give(s, g.reward); if (kind === 'day') quest(s, 'daily'); return g.reward;
+}
+// Alles Fertige einer Art abholen, bei Erfolgen auch mehrere Stufen nacheinander
+export function claimAll(s, kind) {
+  const sum = { credits: 0, signals: 0, scrap: 0 }; let n = 0, g;
+  while ((g = goals(s, kind).find(x => x.ready))) { const r = claimGoal(s, kind, g.id); for (const k in r) sum[k] += r[k]; n++; } return n ? sum : null;
+}
 export const adsLeft = (s, p) => AD_PLACEMENTS[p].daily - (s.daily.ads[p] || 0);
 export const useAd = (s, p) => { s.daily.ads[p] = (s.daily.ads[p] || 0) + 1; };

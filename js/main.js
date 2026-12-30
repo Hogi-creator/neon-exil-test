@@ -1,9 +1,9 @@
-import { HEROES, ELEMENTS, RARITY, STATUS, ENEMIES, CHAPTERS, GEAR_SLOTS, STAR_COST, QUESTS, RATES, SPR, INTRO, JOIN } from './data.js';
+import { HEROES, ELEMENTS, RARITY, STATUS, ENEMIES, CHAPTERS, GEAR_SLOTS, STAR_COST, QUESTS, WEEKLY, ACHIEVEMENTS, RATES, SPR, INTRO, JOIN } from './data.js';
 import * as G from './state.js'; import * as Mo from './monetize.js'; import { Battle } from './battle.js'; import { BattleView, loadFor } from './view.js';
 import { T, LANGS, lang, setLang, localize, detect, num as nf } from './i18n.js'; import { icon } from './icons.js'; import { sfx, setSound } from './audio.js';
 const $ = s => document.querySelector(s);
 const fmt = n => n >= 1e6 ? T`${nf(Math.floor(n / 1e5) / 10)}M` : n >= 1e5 ? T`${Math.floor(n / 1e3)}K` : nf(Math.floor(n));
-localize(HEROES, ELEMENTS, RARITY, STATUS, ENEMIES, CHAPTERS, GEAR_SLOTS, QUESTS, INTRO, JOIN, Mo.AD_PLACEMENTS, Mo.PRODUCTS);
+localize(HEROES, ELEMENTS, RARITY, STATUS, ENEMIES, CHAPTERS, GEAR_SLOTS, QUESTS, WEEKLY, ACHIEVEMENTS, INTRO, JOIN, Mo.AD_PLACEMENTS, Mo.PRODUCTS);
 const NAME = { get credits() { return T('Credits'); }, get cores() { return T('Data Cores'); }, get signals() { return T('Signal Chips'); }, get scrap() { return T('Scrap'); } };
 let S, tab = 'home', busy = false, sheet = null;
 
@@ -18,17 +18,17 @@ const elTag = k => `<span class="tag" style="--el:${ELEMENTS[k].color}">${ELEMEN
 const stars = n => `<span class="stars" aria-label="${T`${n} stars`}">${icon('star', 14).repeat(n)}</span>`;
 const crew = k => `--s:${SPR[k].k * SPR[k].h / 376};--ax:${-SPR[k].x / SPR[k].w * 100}%`; // Koerpermitte statt Bildmitte ausrichten
 const fig = k => { const p = SPR[k]; return `<img class="fig" alt="" src="assets/${k}.png" style="--k:${p.k};--x:${p.x};--y:${p.y};--h:${p.h}">`; };
+const UP = '<i class="up"></i>'; // gruener Pfeil: hier geht gerade etwas
 function heroCard(k, act = 'hero', extra = '') {
   const h = HEROES[k], own = S.heroes[k];
-  return `<button class="hero ${own ? '' : 'locked'}" data-act="${act}" data-k="${k}" style="--c1:${RARITY[h.rar].color}66;--rc:${RARITY[h.rar].color};--el:${ELEMENTS[h.el].color}">${fig(k)}<i class="el" title="${ELEMENTS[h.el].name}"></i>${extra}<span class="cap"><span>${h.name}</span><span>${own ? G.heroLevel(S, k) : ''}</span></span></button>`;
+  return `<button class="hero ${own ? '' : 'locked'}" data-act="${act}" data-k="${k}" style="--c1:${RARITY[h.rar].color}66;--rc:${RARITY[h.rar].color};--el:${ELEMENTS[h.el].color}">${fig(k)}<i class="el" title="${ELEMENTS[h.el].name}"></i>${extra}${G.canImprove(S, k) ? UP : ''}<span class="cap"><span>${h.name}</span><span>${own ? G.heroLevel(S, k) : ''}</span></span></button>`;
 }
 
 // ---- Bildschirme ----
-const canLevel = k => { const h = S.heroes[k], l = G.heroLevel(S, k), c = G.levelCost(l); return l < G.levelCap(h) && S.credits >= c.credits && S.cores >= c.cores; };
-const questOpen = () => G.quests(S).some(q => G.questDone(S, q) && !S.daily.claimed[q.id]);
+const questOpen = () => G.GOALS.some(k => G.goalsReady(S, k));
 function chrome() {
   $('#top').innerHTML = ['credits', 'cores', 'signals', 'scrap'].map(k => `<div title="${NAME[k]}" aria-label="${NAME[k]}">${icon(k, 24)}<span class="num">${fmt(S[k])}</span></div>`).join('');
-  const tabs = [['home', T('Base'), G.afkPending(S).ms > 4 * 3600e3 || questOpen()], ['battle', T('Campaign'), 0], ['heroes', T('Heroes'), S.team.some(canLevel)], ['signals', T('Signals'), S.signals >= 1], [G.raidOpen(S) ? 'raid' : 'lock', T('Raid'), G.raidLeft(S) > 0, 'raid']];
+  const tabs = [['home', T('Base'), G.afkPending(S).ms > 4 * 3600e3 || questOpen()], ['battle', T('Campaign'), 0], ['heroes', T('Heroes'), Object.keys(S.heroes).some(k => G.canImprove(S, k))], ['signals', T('Signals'), S.signals >= 1], [G.raidOpen(S) ? 'raid' : 'lock', T('Raid'), G.raidLeft(S) > 0, 'raid']];
   $('#nav').innerHTML = tabs.map(([ic, n, d, id = ic]) => `<button data-act="tab" data-k="${id}" class="${d ? 'dot' : ''}" ${tab === id ? 'aria-current="page"' : ''}>${icon(ic, 24)}${n}</button>`).join('');
 }
 const lootHtml = p => p.ms < 60e3 ? `<span class="dim">${T('Your team is still searching. First loot after 1 minute.')}</span>` : ['credits', 'cores', 'scrap', 'signals'].filter(k => p[k]).map(k => `<span class="cost">${icon(k)}${fmt(p[k])}</span>`).join('');
@@ -53,9 +53,10 @@ const screens = {
       <button class="btn go big wide" data-act="fight">${icon('battle', 26)}${T('Fight')}</button></div></div>`;
   },
   heroes() {
-    const ks = Object.keys(HEROES).sort((a, b) => !!S.heroes[b] - !!S.heroes[a] || G.heroPower(S, b) - G.heroPower(S, a));
+    const ks = heroOrder();
     return `<div class="stack"><div class="row sp"><h1>${T('Heroes')}</h1><span>${T('Power')} <b class="num">${fmt(G.teamPower(S))}</b></span></div><div class="team">${teamSlots()}</div><button class="btn wide" data-act="form">${icon('armor', 20)}${T('Formation')}</button>
-      <p class="dim">${T('Elements: Chrome beats Neon, Neon beats Virus, Virus beats Chrome (+30% damage).')}</p>
+      <div class="card"><div class="elems">${['chrom', 'neon', 'virus', 'chrom'].map(elTag).join('<i></i>')}</div><p class="dim">${T('The arrow shows who beats whom: +30% damage.')}</p><p class="dim">${UP} ${T('This hero can be improved right now.')}</p></div>
+      <div class="two"><button class="btn teal" data-act="equip-team">${T('Equip team')}</button><button class="btn" data-act="strip">${T('Take off all gear')}</button></div>
       <div class="grid">${ks.map(k => heroCard(k, 'hero', S.team.includes(k) ? `<span class="in">${T('Team')}</span>` : '')).join('')}</div>
       <div class="row sp"><span class="dim">${T`Storage: ${S.gear.length} / ${G.BAG_MAX} items`}</span><button class="btn teal" data-act="fuse">${T('Fuse and salvage')}</button></div></div>`;
   },
@@ -85,6 +86,19 @@ function tick() {
   $('#afkA').innerHTML = lootHtml(p); $('#afkC').disabled = p.ms < 60e3; for (const e of document.querySelectorAll('[data-until]')) { const l = S.boosts[e.dataset.until] - Date.now(); if (l <= 0) return render(); e.textContent = dur(l); }
 }
 
+// Reihenfolge der Heldenuebersicht. Beim Blaettern bleibt sie fest, auch wenn sich die Kampfkraft aendert.
+const heroOrder = () => Object.keys(HEROES).sort((a, b) => !!S.heroes[b] - !!S.heroes[a] || G.heroPower(S, b) - G.heroPower(S, a));
+let order = [], heroTop = 0;
+function flip(dir) {
+  const slot = sheet?.[0] === 'slot'; if (tour || busy || (!slot && sheet?.[0] !== 'hero')) return;
+  const k = slot ? sheet[1][0] : sheet[1], l = order.filter(x => !slot || S.heroes[x]), n = l[(l.indexOf(k) + dir + l.length) % l.length]; sfx.tap(); slot ? show('slot', [n, sheet[1][1]]) : show('hero', n);
+  $('#modal .sheet').classList.add(dir > 0 ? 'next' : 'prev');
+}
+const flipBtns = () => `<button class="flip l" data-act="flip" data-d="-1" aria-label="${T('Previous hero')}">‹</button><button class="flip r" data-act="flip" data-d="1" aria-label="${T('Next hero')}">›</button>`;
+{ let at = null; const m = $('#modal'); // Wischen: klar waagerecht und kurz, sonst ist es Blaettern in der Liste
+  m.addEventListener('touchstart', e => { at = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY, Date.now()] : null; }, { passive: true });
+  m.addEventListener('touchend', e => { if (!at) return; const t = e.changedTouches[0], x = t.clientX - at[0], y = t.clientY - at[1]; if (Math.abs(x) > 50 && Math.abs(x) > Math.abs(y) * 1.8 && Date.now() - at[2] < 700) flip(x < 0 ? 1 : -1); at = null; }, { passive: true });
+  addEventListener('keydown', e => { if (e.key === 'ArrowRight') flip(1); else if (e.key === 'ArrowLeft') flip(-1); }); }
 // ---- Dialoge ----
 function open(html, keep) { const m = $('#modal'), o = m.querySelector('.sheet'), sc = o ? o.scrollTop : 0; m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" ${o ? 'style="animation:none"' : ''}>${html}</div>`; m.hidden = false; if (keep) m.firstChild.scrollTop = sc; }
 function close() { $('#modal').hidden = true; $('#modal').innerHTML = ''; sheet = null; }
@@ -93,17 +107,17 @@ const who = k => `<p><b>${HEROES[k].title}</b> · ${HEROES[k].role}<br>${HEROES[
 const ICON = (sk, i) => i === 2 ? 'star' : sk.heal ? 'gift' : !sk.mult ? 'armor' : sk.anim === 'melee' ? 'weapon' : 'bolt';
 const sheets = {
   hero(k) {
-    const h = HEROES[k], o = S.heroes[k], st = G.heroStats(S, k), top = `<div class="show" style="--c1:${RARITY[h.rar].color}70"><img class="fig" alt="${h.name}" src="assets/${k}.png"><div class="t"><h1>${h.name}</h1><p>${h.title}</p><p style="margin-top:6px">${o ? stars(o.star) : ''}</p></div><button class="x" data-act="close" aria-label="${T('Close')}">×</button></div>
+    const h = HEROES[k], o = S.heroes[k], st = G.heroStats(S, k), top = `<div class="show" style="--c1:${RARITY[h.rar].color}70"><img class="fig" alt="${h.name}" src="assets/${k}.png"><div class="t"><h1>${h.name}</h1><p>${h.title}</p><p style="margin-top:6px">${o ? stars(o.star) : ''}</p></div>${flipBtns()}<button class="x" data-act="close" aria-label="${T('Close')}">×</button></div>
       <div><span class="tag" style="--el:${ELEMENTS[h.el].color}">${ELEMENTS[h.el].name}</span><span class="tag" style="--el:${RARITY[h.rar].color}">${RARITY[h.rar].name}</span><span class="tag" style="--el:#c9cfe6">${h.role}</span><p style="margin-top:8px">${h.bio}</p></div>`;
     const skills = `<h3>${T('Skills')}</h3>${h.skills.map((s, i) => `<div class="skill"><span class="k">${icon(ICON(s, i), 28)}</span><div><b>${s.name}</b> <span class="dim">${i === 2 ? T('100 energy') : s.cd ? T`Cooldown ${s.cd}` : T('Base')}</span><p>${s.desc}</p></div></div>`).join('')}`;
     if (!o) return open(top + `<div class="card">${Object.values(G.STORY_HEROES).includes(k) ? T('Not found yet. Available through signals or the campaign.') : T('Not found yet. Available through signals.')}</div>` + skills);
     const lvl = G.heroLevel(S, k), c = G.levelCost(lvl), cap = G.levelCap(o), sc = STAR_COST[o.star], inT = S.team.includes(k);
     open(top + `<div class="row sp"><h2>${T`Hero level ${lvl}`}<span class="dim"> / ${cap}</span></h2><span>${T('Power')} <b class="num">${fmt(G.heroPower(S, k))}</b></span></div>${lvl > o.lvl ? `<p class="dim">${T('Shares the level of your fourth strongest hero. Swapping heroes costs nothing.')}</p>` : ''}
       <div class="stats">${[[T('HP'), st.hp], [T('Attack'), st.atk], [T('Defense'), st.def], [T('Speed'), st.spd]].map(([n, v]) => `<div><b class="num">${fmt(v)}</b>${n}</div>`).join('')}</div>
-      <button class="btn go wide" data-act="level" data-k="${k}" ${canLevel(k) ? '' : 'disabled'}>${lvl >= cap ? T('Max level: add a star first') : `${T('Level up')} ${cost('credits', c.credits)} ${cost('cores', c.cores)}`}</button>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" data-act="star" data-k="${k}" ${sc && o.shards >= sc ? '' : 'disabled'}>${sc ? T`Star + (${o.shards}/${sc})` : T('All stars')}</button><button class="btn ${inT ? '' : 'teal'}" data-act="team" data-k="${k}">${inT ? T('Remove from team') : T('Add to team')}</button></div>
-      <div class="row sp"><h3>${T('Gear')}</h3><button class="btn" data-act="auto-equip" data-k="${k}">${T('Equip best')}</button></div>
-      <div class="gear">${Object.entries(GEAR_SLOTS).map(([s, d]) => { const g = S.gear.find(x => x.id === o.gear[s]); return `<button data-act="slot" data-k="${k}" data-slot="${s}" ${g ? `style="--rc:${RARITY[g.rar].color}"` : ''}>${icon(s, 30)}${g ? `<b>+${s === 'chip' ? G.gearValue(g) : T`${G.gearValue(g)}%`}</b>` : ''}<span>${d.name}</span></button>`; }).join('')}</div>` + skills, true);
+      <button class="btn go wide" data-act="level" data-k="${k}" ${G.canLevel(S, k) ? '' : 'disabled'}>${lvl >= cap ? T('Max level: add a star first') : `${T('Level up')} ${cost('credits', c.credits)} ${cost('cores', c.cores)}`}</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn ${G.canStar(S, k) ? 'go' : ''}" data-act="star" data-k="${k}" ${sc && o.shards >= sc ? '' : 'disabled'}>${sc ? T`Star + (${o.shards}/${sc})` : T('All stars')}</button><button class="btn ${inT ? '' : 'teal'}" data-act="team" data-k="${k}">${inT ? T('Remove from team') : T('Add to team')}</button></div>
+      <div class="row sp"><h3>${T('Gear')}</h3><div class="row"><button class="btn" data-act="strip" data-k="${k}" ${Object.values(o.gear).some(Boolean) ? '' : 'disabled'}>${T('Take off')}</button><button class="btn ${Object.keys(GEAR_SLOTS).some(x => G.betterGear(S, k, x)) ? 'teal' : ''}" data-act="auto-equip" data-k="${k}">${T('Equip best')}</button></div></div>
+      <div class="gear">${Object.entries(GEAR_SLOTS).map(([s, d]) => { const g = S.gear.find(x => x.id === o.gear[s]); return `<button data-act="slot" data-k="${k}" data-slot="${s}" ${g ? `style="--rc:${RARITY[g.rar].color}"` : ''}>${G.betterGear(S, k, s) ? UP : ''}${icon(s, 30)}${g ? `<b>+${s === 'chip' ? G.gearValue(g) : T`${G.gearValue(g)}%`}</b>` : ''}<span>${d.name}</span></button>`; }).join('')}</div>` + skills, true);
   },
   swap(k) {
     open(head(T`${HEROES[k].name} joins the team`) + `<p>${T('Your team is full. Who makes room?')}</p><div class="team">${ORDER.map(i => heroCard(S.team[i], 'swap-out', rowTag(i))).join('')}</div><button class="btn wide" data-act="hero" data-k="${k}">${T`Back to ${HEROES[k].name}`}</button>`);
@@ -115,7 +129,7 @@ const sheets = {
   },
   slot([k, slot]) {
     const used = G.usedGear(S), cur = S.heroes[k].gear[slot], d = GEAR_SLOTS[slot], list = S.gear.filter(g => g.slot === slot).sort((a, b) => (b.id === cur) - (a.id === cur) || G.gearValue(b) - G.gearValue(a));
-    open(head(T`${d.name} for ${HEROES[k].name}`) + (list.map(g => { const c = G.gearCost(g), u = used.get(g.id); return `<div class="item" style="--rc:${RARITY[g.rar].color}"><span class="q">${icon(slot, 30)}</span><div><b style="color:${RARITY[g.rar].color}">${RARITY[g.rar].name} +${g.lvl}</b><br>${d.label} +${slot === 'chip' ? G.gearValue(g) : T`${G.gearValue(g)}%`}${u ? `<br><span class="dim">${T`Worn by ${HEROES[u].name}`}</span>` : ''}</div><div style="display:grid;gap:6px">${g.id === cur ? `<button class="btn go" data-act="g-up" data-id="${g.id}" ${g.lvl >= G.GEAR_MAX || S.credits < c.credits || S.scrap < c.scrap ? 'disabled' : ''}>${g.lvl >= G.GEAR_MAX ? T('Maxed') : cost('credits', c.credits) + cost('scrap', c.scrap)}</button>` : `<button class="btn teal" data-act="g-on" data-id="${g.id}">${T('Equip')}</button>`}${u ? '' : `<button class="btn" data-act="g-del" data-id="${g.id}">${icon('scrap', 18)}+${G.salvageValue(g)}</button>`}</div></div>`; }).join('') || `<p>${T('Nothing found yet. Gear drops from every third level, bosses, the raid and AFK loot.')}</p>`) + `<button class="btn wide" data-act="hero" data-k="${k}">${T`Back to ${HEROES[k].name}`}</button>`, true);
+    open(head(T`${d.name} for ${HEROES[k].name}`) + `<div class="who">${heroCard(k, 'none')}<div class="gear">${Object.entries(GEAR_SLOTS).map(([x, e]) => `<button data-act="slot" data-k="${k}" data-slot="${x}" class="${x === slot ? 'on' : ''}" aria-label="${e.name}">${G.betterGear(S, k, x) ? UP : ''}${icon(x, 26)}</button>`).join('')}</div>${flipBtns()}</div>` + (list.map(g => { const c = G.gearCost(g), u = used.get(g.id); return `<div class="item" style="--rc:${RARITY[g.rar].color}"><span class="q">${icon(slot, 30)}</span><div><b style="color:${RARITY[g.rar].color}">${RARITY[g.rar].name} +${g.lvl}</b><br>${d.label} +${slot === 'chip' ? G.gearValue(g) : T`${G.gearValue(g)}%`}${u ? `<br><span class="dim">${T`Worn by ${HEROES[u].name}`}</span>` : ''}</div><div style="display:grid;gap:6px">${g.id === cur ? `<button class="btn go" data-act="g-up" data-id="${g.id}" ${g.lvl >= G.GEAR_MAX || S.credits < c.credits || S.scrap < c.scrap ? 'disabled' : ''}>${g.lvl >= G.GEAR_MAX ? T('Maxed') : cost('credits', c.credits) + cost('scrap', c.scrap)}</button>` : `<button class="btn teal" data-act="g-on" data-id="${g.id}">${T('Equip')}</button>`}${u ? '' : `<button class="btn" data-act="g-del" data-id="${g.id}">${icon('scrap', 18)}+${G.salvageValue(g)}</button>`}</div></div>`; }).join('') || `<p>${T('Nothing found yet. Gear drops from every third level, bosses, the raid and AFK loot.')}</p>`) + `<button class="btn wide" data-act="hero" data-k="${k}">${T`Back to ${HEROES[k].name}`}</button>`, true);
   },
   fuse() {
     const sp = G.spare(S), kept = G.keepers(S).size, used = G.usedGear(S), rows = [0, 1, 2].flatMap(rar => Object.keys(GEAR_SLOTS).map(slot => ({ rar, slot, ...G.fusable(S, slot, rar) }))).filter(x => x.use.length).sort((a, b) => (b.n >= G.FUSE) - (a.n >= G.FUSE)), grey = sp.filter(g => !g.rar), can = rows.some(x => x.n >= G.FUSE), tag = r => `<b style="color:${RARITY[r].color}">${RARITY[r].name}</b>`;
@@ -128,8 +142,10 @@ const sheets = {
     open(head(T('Boosts')) + `<p>${T('Optional: watch a short video, get a boost. Durations add up.')}</p>` + ['power', 'loot', 'warp'].map(k => row(k, Mo.AD_PLACEMENTS[k])).join('') +
       `<h3>${T('Longer boosts')}</h3><p class="dim">${T('Planned as a purchase in the final app. Free in this test, no money is charged.')}</p>` + Object.entries(Mo.PRODUCTS).map(([k, p]) => `<div class="item"><span class="q">${icon(p.boost[0] === 'power' ? 'bolt' : 'gift', 30)}</span><div><b>${p.name}</b><br>${p.desc}</div><button class="btn" data-act="buy" data-k="${k}">${T('Try')}</button></div>`).join('') + `<p class="dim">${T('Boosts only speed up your own progress. They will never count in battles against other players.')}</p>`, true);
   },
-  quests() {
-    open(head(T('Daily goals')) + `<p>${T`Per goal: ${fmt(200 + 40 * S.stage)} Credits and 1 Signal Chip.`}</p>` + G.quests(S).map(q => { const n = Math.min(q.need, S.daily.q[q.id] || 0), c = S.daily.claimed[q.id]; return `<div class="item" style="grid-template-columns:1fr auto"><div><b>${q.name}</b><div class="bar" style="margin-top:6px"><i style="width:${n / q.need * 100}%"></i></div></div><button class="btn teal" data-act="claim" data-k="${q.id}" ${c || n < q.need ? 'disabled' : ''}>${c ? T('Done') : n < q.need ? `${n}/${q.need}` : T('Claim')}</button></div>`; }).join(''), true);
+  quests(kind) {
+    kind ||= G.GOALS.find(k => G.goalsReady(S, k)) || 'day'; sheet = ['quests', kind]; const list = G.goals(S, kind).sort((a, b) => b.ready - a.ready || a.done - b.done), ready = list.filter(g => g.ready).length;
+    open(head(T('Goals')) + `<div class="tabs" role="tablist">${[['day', T('Today')], ['week', T('This week')], ['ach', T('Achievements')]].map(([k, n]) => `<button class="btn ${k === kind ? 'teal' : ''} ${G.goalsReady(S, k) ? 'dot' : ''}" role="tab" aria-selected="${k === kind}" data-act="goals" data-k="${k}">${n}</button>`).join('')}</div>
+      <p class="dim">${{ day: T('New every day at midnight.'), week: T('New every Monday.'), ach: T('Achievements never expire. Every tier gives a reward.') }[kind]}</p>` + (ready > 1 ? `<button class="btn go big wide" data-act="claim-all">${T('Claim all')}</button>` : '') + list.map(g => `<div class="item" style="grid-template-columns:1fr auto"><div><b>${g.name}</b>${g.tiers ? ` <span class="dim">${T`Tier ${Math.min(g.tier, g.tiers)}/${g.tiers}`}</span>` : ''}<div class="bar" style="margin:6px 0 4px"><i style="width:${g.n / g.need * 100}%"></i></div>${g.done ? '' : `<div class="row num" style="flex-wrap:wrap;gap:2px 10px;font-size:14px">${gains(g.reward)}</div>`}</div><button class="btn ${g.ready ? 'go' : ''}" data-act="claim" data-k="${g.id}" ${g.ready ? '' : 'disabled'}>${g.done ? T('Done') : g.ready ? T('Claim') : `${fmt(g.n)}/${fmt(g.need)}`}</button></div>`).join(''), true);
   },
   settings(ask) {
     open(head(T('Options')) + `<button class="btn wide" data-act="sound">${S.sound ? T('Sound: on') : T('Sound: off')}</button><button class="btn wide" data-act="story" aria-pressed="${S.story}">${S.story ? T('Story texts: on') : T('Story texts: off')}</button><button class="btn wide" data-act="train">${T('Play tutorial')}</button><h3>${T('Language')}</h3><div class="two">${Object.entries(LANGS).map(([k, n]) => `<button class="btn ${lang === k ? 'teal' : ''}" data-act="lang" data-k="${k}" aria-pressed="${lang === k}" lang="${k}">${n}</button>`).join('')}</div><p class="dim">${T('Your progress is stored only on this device.')} ${T`Version ${G.VERSION}`}</p>` + (ask ? `<div class="card stack"><p>${T('Really delete everything? Heroes, gear and progress will be lost.')}</p><button class="btn go wide" data-act="reset">${T('Delete for good')}</button><button class="btn wide" data-act="settings">${T('Cancel')}</button></div>` : `<button class="btn wide" data-act="ask-reset">${T('Delete progress')}</button>`));
@@ -149,10 +165,17 @@ Mo.setProvider({
 
 const fused = m => { sfx.win(); render(); const best = m.reduce((a, g) => g.rar > a.rar ? g : a); toast(m.length > 1 ? T`${m.length} new items, best: ${RARITY[best.rar].name}` : T`New: ${GEAR_SLOTS[best.slot].name}, ${RARITY[best.rar].name}`); };
 
+const got = r => { if (!r) return; sfx.up(); toast(['credits', 'signals', 'scrap'].filter(k => r[k]).map(k => `+${fmt(r[k])} ${NAME[k]}`).join(', ')); render(); };
 // ---- Aktionen ----
 const acts = {
-  tab: d => { tab = d.k; $('#screen').scrollTop = 0; render(); }, close, hero: d => show('hero', d.k), boosts: () => show('boosts'), quests: () => show('quests'), settings: () => show('settings'), 'ask-reset': () => show('settings', true),
-  slot: d => show('slot', [d.k, d.slot]),
+  tab: d => { tab = d.k; $('#screen').scrollTop = 0; render(); }, flip: d => flip(+d.d),
+  // Schliessen fuehrt aus Ausruestung und Tausch zurueck zum Helden, nicht in die Uebersicht
+  close() { const [n, a] = sheet || []; if (n === 'slot' || n === 'swap') { show('hero', n === 'slot' ? a[0] : a); $('#modal .sheet').scrollTop = heroTop; } else close(); },
+  hero(d) { if (!sheet) order = heroOrder(); const back = sheet?.[0] === 'slot' || sheet?.[0] === 'swap'; show('hero', d.k); if (back) $('#modal .sheet').scrollTop = heroTop; },
+  goals: d => show('quests', d.k), boosts: () => show('boosts'), quests: () => show('quests'), settings: () => show('settings'), 'ask-reset': () => show('settings', true),
+  slot(d) { if (sheet?.[0] === 'hero') heroTop = $('#modal .sheet').scrollTop; show('slot', [d.k, d.slot]); $('#modal .sheet').scrollTop = 0; },
+  strip(d) { const n = G.strip(S, d.k ? [d.k] : undefined); sfx.tap(); toast(n ? T`${n} items taken off` : T('Nobody is wearing gear')); render(); },
+  'equip-team'() { G.equipTeam(S); sfx.up(); toast(T('Your team wears the best gear')); render(); },
   collect() { const r = G.collectAfk(S); if (!r) return; sfx.win(); render(); open(head(T('AFK loot')) + `<div class="gain num">${gains(r)}</div><button class="btn go big wide" data-act="close">${T('Continue')}</button>`); },
   level(d) { if (G.levelUp(S, d.k)) { sfx.up(); render(); } }, star(d) { if (G.starUp(S, d.k)) { sfx.win(); toast(T`${HEROES[d.k].name} now has ${S.heroes[d.k].star} stars`); render(); } },
   team(d) { if (!S.team.includes(d.k) && S.team.length >= 4) return show('swap', d.k); if (!G.toggleTeam(S, d.k)) toast(T('At least one hero must stay')); render(); },
@@ -170,7 +193,7 @@ const acts = {
   },
   async ad(d) { if (G.adsLeft(S, d.k) < 1 || busy) return; busy = true; const ok = await Mo.showRewarded(d.k); busy = false; if (!ok) return; G.useAd(S, d.k); grant(d.k, Mo.AD_PLACEMENTS[d.k]); },
   async buy(d) { if (await Mo.purchase(d.k)) grant(d.k, Mo.PRODUCTS[d.k]); },
-  claim(d) { const r = G.claimQuest(S, d.k); if (r) { sfx.up(); toast(T`+${fmt(r.credits)} Credits, +1 Signal Chip`); render(); } },
+  claim(d) { got(G.claimGoal(S, sheet[1], d.k)); }, 'claim-all'() { got(G.claimAll(S, sheet[1])); },
   lang(d) { S.lang = d.k; setLang(d.k); labels(); render(); },
   sound() { S.sound = !S.sound; setSound(S.sound); render(); }, reset() { const l = lang; S = G.normalize({}); S.lang = l; setSound(true); close(); tab = 'home'; render(); intro(); },
   fight: () => battle('stage'), train: () => battle('stage', 1), raid: () => { if (G.raidLeft(S) > 0) battle('raid'); }, none() {}, async begin() { close(); S.seen.intro = 1; busy = true; await scene(INTRO.lines); busy = false; battle('stage'); },
@@ -329,7 +352,7 @@ function goBack() {
   if (!$('#scene').hidden) return $('#scene').click();
   const end = $('.end [data-b=back]'); if (tour) return; if (end) return end.click();
   if (busy) return toast(T('Tap Flee to leave the battle'));
-  if (!$('#modal').hidden) return S.seen.intro ? close() : 0;
+  if (!$('#modal').hidden) return S.seen.intro ? acts.close() : 0;
   if (tab !== 'home') return acts.tab({ k: 'home' }); native?.minimizeApp();
 }
 const native = globalThis.Capacitor?.isNativePlatform?.() ? globalThis.Capacitor.Plugins.App : null;

@@ -243,6 +243,18 @@ export const QUESTS = [
   { id: 'level', name: 'Level up heroes 5 times', need: 5 }, { id: 'raid', name: 'Enter the Titan Raid', need: 1 },
   { id: 'recruit', name: 'Send 1 signal', need: 1 },
 ];
+export const WEEKLY = [
+  { id: 'daily', name: 'Complete 18 daily goals', need: 18 }, { id: 'afk', name: 'Collect AFK loot 10 times', need: 10 }, { id: 'win', name: 'Win 8 battles', need: 8 },
+  { id: 'level', name: 'Level up heroes 25 times', need: 25 }, { id: 'gear', name: 'Improve gear 10 times', need: 10 }, { id: 'raid', name: 'Enter the Titan Raid 12 times', need: 12 },
+];
+// Erfolge: laufen dauerhaft, jede Stufe gibt einmal eine Belohnung. Die Werte dazu stehen in state.js (achieved)
+export const ACHIEVEMENTS = [
+  { id: 'stage', name: 'Campaign levels cleared', tiers: [10, 20, 30, 40, 50, 60, 100] }, { id: 'heroes', name: 'Heroes found', tiers: [5, 8, 11, 13] },
+  { id: 'lvl', name: 'Highest hero level', tiers: [20, 40, 60, 80, 100] }, { id: 'star', name: 'Most stars on one hero', tiers: [2, 3, 4, 5] },
+  { id: 'raid', name: 'Raid attempts', tiers: [5, 25, 75, 200] }, { id: 'raidMax', name: 'Titan defeated', tiers: [1, 5, 20] },
+  { id: 'fuse', name: 'Items fused', tiers: [1, 10, 40, 100] }, { id: 'leg', name: 'Legendary items owned', tiers: [1, 4, 8, 16] },
+  { id: 'max', name: 'Items at the highest level', tiers: [1, 4, 8, 16] }, { id: 'days', name: 'Days played', tiers: [3, 7, 14, 30, 60] },
+];
 // Sprite-Masse: k = Skalierung auf gemeinsame Koerpergroesse, x/y = Gesicht im Bild (px), w/h = Bildmasse (px)
 export const SPR = {
   vexa: { k: 1, w: 141, x: 80, y: 42, h: 376 }, brakk: { k: 1.2, w: 255, x: 162, y: 45, h: 335 }, lumen: { k: 1.2, w: 134, x: 51, y: 45, h: 295 }, koji: { k: 1.2, w: 231, x: 100, y: 45, h: 308 },
