@@ -55,7 +55,7 @@ const screens = {
     return `<div class="stack"><div class="row sp"><h1>${T('Heroes')}</h1><span>${T('Power')} <b class="num">${fmt(G.teamPower(S))}</b></span></div><div class="team">${teamSlots()}</div>
       <p class="dim">${T('Elements: Chrome beats Neon, Neon beats Virus, Virus beats Chrome (+30% damage).')}</p>
       <div class="grid">${ks.map(k => heroCard(k, 'hero', S.team.includes(k) ? `<span class="in">${T('Team')}</span>` : '')).join('')}</div>
-      <div class="row sp"><span class="dim">${T`Storage: ${S.gear.length} / ${G.BAG_MAX} items`}</span><button class="btn" data-act="junk">${icon('scrap', 20)}${T('Salvage commons')}</button></div></div>`;
+      <div class="row sp"><span class="dim">${T`Storage: ${S.gear.length} / ${G.BAG_MAX} items`}</span><button class="btn teal" data-act="fuse">${T('Fuse and salvage')}</button></div></div>`;
   },
   signals() {
     return `<div class="radio" style="background-image:url(assets/bg_market.png)"><img class="fig" alt="" src="assets/nyx.png" style="left:34%"><img class="fig" alt="" src="assets/koji.png" style="left:60%"><div><h1>${T('Distress Signal')}</h1><p><b>${T('Who is still listening?')}</b></p></div></div><div class="stack">
@@ -105,6 +105,12 @@ const sheets = {
     const used = G.usedGear(S), cur = S.heroes[k].gear[slot], d = GEAR_SLOTS[slot], list = S.gear.filter(g => g.slot === slot).sort((a, b) => (b.id === cur) - (a.id === cur) || G.gearValue(b) - G.gearValue(a));
     open(head(T`${d.name} for ${HEROES[k].name}`) + (list.map(g => { const c = G.gearCost(g), u = used.get(g.id); return `<div class="item" style="--rc:${RARITY[g.rar].color}"><span class="q">${icon(slot, 30)}</span><div><b style="color:${RARITY[g.rar].color}">${RARITY[g.rar].name} +${g.lvl}</b><br>${d.label} +${slot === 'chip' ? G.gearValue(g) : T`${G.gearValue(g)}%`}${u ? `<br><span class="dim">${T`Worn by ${HEROES[u].name}`}</span>` : ''}</div><div style="display:grid;gap:6px">${g.id === cur ? `<button class="btn go" data-act="g-up" data-id="${g.id}" ${g.lvl >= G.GEAR_MAX || S.credits < c.credits || S.scrap < c.scrap ? 'disabled' : ''}>${g.lvl >= G.GEAR_MAX ? T('Maxed') : cost('credits', c.credits) + cost('scrap', c.scrap)}</button>` : `<button class="btn teal" data-act="g-on" data-id="${g.id}">${T('Equip')}</button>`}${u ? '' : `<button class="btn" data-act="g-del" data-id="${g.id}">${icon('scrap', 18)}+${G.salvageValue(g)}</button>`}</div></div>`; }).join('') || `<p>${T('Nothing found yet. Gear drops from every third level, bosses, the raid and AFK loot.')}</p>`) + `<button class="btn wide" data-act="hero" data-k="${k}">${T`Back to ${HEROES[k].name}`}</button>`, true);
   },
+  fuse() {
+    const sp = G.spare(S), kept = G.keepers(S).size, rows = [0, 1, 2].flatMap(rar => Object.keys(GEAR_SLOTS).map(slot => ({ rar, slot, n: sp.filter(g => g.rar === rar && g.slot === slot).length }))).filter(x => x.n).sort((a, b) => (b.n >= G.FUSE) - (a.n >= G.FUSE)), grey = sp.filter(g => !g.rar), can = rows.some(x => x.n >= G.FUSE), tag = r => `<b style="color:${RARITY[r].color}">${RARITY[r].name}</b>`;
+    open(head(T('Fuse gear')) + `<p>${T`${G.FUSE} items of the same type and rarity become one better item. It always works.`}</p><button class="btn go big wide" data-act="fuse-all" ${can ? '' : 'disabled'}>${T('Fuse everything')}</button>` +
+      (rows.map(x => `<div class="item" style="--rc:${RARITY[x.rar].color}"><span class="q">${icon(x.slot, 30)}</span><div><b>${GEAR_SLOTS[x.slot].name}</b><br>${tag(x.rar)} → ${tag(x.rar + 1)}</div><button class="btn teal" data-act="fuse-one" data-slot="${x.slot}" data-r="${x.rar}" ${x.n < G.FUSE ? 'disabled' : ''}>${x.n}/${G.FUSE}</button></div>`).join('') || `<p>${T('No spare items right now.')}</p>`) +
+      `<p class="dim">${T('Worn and improved items are never used.')}${kept ? ' ' + T`${kept} more are held back because your team can use them. Equip them first.` : ''}</p><button class="btn wide" data-act="junk" ${grey.length ? '' : 'disabled'}>${T`Salvage ${grey.length} commons`} <span class="cost">${icon('scrap', 20)}+${grey.reduce((a, g) => a + G.salvageValue(g), 0)}</span></button>`, true);
+  },
   boosts() {
     const row = (k, a) => { const l = G.adsLeft(S, k), on = a.boost && G.boosted(S, a.boost[0]); return `<div class="item"><span class="q">${icon(k === 'power' ? 'bolt' : k === 'loot' ? 'gift' : 'home', 30)}</span><div><b>${a.name}</b><br>${a.desc}${on ? `<br><b style="color:var(--amber)">${T`Active: ${dur(S.boosts[a.boost[0]] - Date.now())}`}</b>` : ''}</div><button class="btn go" data-act="ad" data-k="${k}" ${l < 1 ? 'disabled' : ''}>${icon('ad', 20)}${l}/${a.daily}</button></div>`; };
     open(head(T('Boosts')) + `<p>${T('Optional: watch a short video, get a boost. Durations add up.')}</p>` + ['power', 'loot', 'warp'].map(k => row(k, Mo.AD_PLACEMENTS[k])).join('') +
@@ -129,6 +135,8 @@ Mo.setProvider({
   }), purchase: async () => true,
 });
 
+const fused = m => { sfx.win(); render(); const best = m.reduce((a, g) => g.rar > a.rar ? g : a); toast(m.length > 1 ? T`${m.length} new items, best: ${RARITY[best.rar].name}` : T`New: ${GEAR_SLOTS[best.slot].name}, ${RARITY[best.rar].name}`); };
+
 // ---- Aktionen ----
 const acts = {
   tab: d => { tab = d.k; $('#screen').scrollTop = 0; render(); }, close, hero: d => show('hero', d.k), boosts: () => show('boosts'), quests: () => show('quests'), settings: () => show('settings'), 'ask-reset': () => show('settings', true),
@@ -138,6 +146,7 @@ const acts = {
   team(d) { if (!G.toggleTeam(S, d.k)) toast(S.team.length >= 4 ? T('The team is full (4 slots)') : T('At least one hero must stay')); render(); },
   'auto-equip'(d) { const n = G.autoEquip(S, d.k); toast(n > 1 ? T`${n} items equipped` : n ? T('1 item equipped') : T('Already wearing the best gear')); render(); },
   'g-on'(d) { G.equip(S, sheet[1][0], +d.id); if (S.guide === 2) S.guide = 3; sfx.up(); render(); }, 'g-up'(d) { if (G.upgradeGear(S, +d.id)) { sfx.up(); render(); } }, 'g-del'(d) { G.salvage(S, +d.id); render(); },
+  fuse: () => show('fuse'), 'fuse-one'(d) { const g = G.fuse(S, d.slot, +d.r); if (g) fused([g]); }, 'fuse-all'() { const m = G.fuseAll(S); if (m.length) fused(m); },
   junk() { const n = G.salvageJunk(S); toast(n ? T`+${n} Scrap` : T('Nothing to salvage')); render(); },
   pull(d) {
     const r = G.recruit(S, +d.n, Math.random, S.guide === 1); if (!r) return; if (S.guide === 1) { S.guide = 2; pulled = r[0]; } r.some(x => x.rar === 3) ? sfx.win() : sfx.up(); render();

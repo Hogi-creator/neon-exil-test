@@ -1,7 +1,7 @@
 // Spielstand, Fortschritt, Wirtschaft. Ohne DOM.
 import { HEROES, ENEMIES, CHAPTERS, GEAR_SLOTS, RATES, STAR_COST, QUESTS } from './data.js';
 import { T } from './i18n.js'; import { AD_PLACEMENTS } from './monetize.js';
-export const KEY = 'neon-exil-save', AFK_CAP = 12 * 3600e3, RAID_TRIES = 3, RAID_LIMIT = 14, GEAR_MAX = 10, BAG_MAX = 80;
+export const KEY = 'neon-exil-save', AFK_CAP = 12 * 3600e3, RAID_TRIES = 3, RAID_LIMIT = 14, GEAR_MAX = 10, BAG_MAX = 80, FUSE = 5;
 const H = 3600e3;
 export const day = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(); };
 export function fresh(now = Date.now()) {
@@ -114,7 +114,7 @@ export function recruit(s, n, rand = Math.random, sure = false) {
 export function dropGear(s, n, rand = Math.random, min = 0) {
   const r = rand(), l = Math.min(.12, .01 + n * .002), rar = Math.max(min, r < l ? 3 : r < l * 4 + .04 ? 2 : r < .42 ? 1 : 0), slots = Object.keys(GEAR_SLOTS);
   const g = { id: ++s.gid, slot: slots[Math.floor(rand() * 4)], rar, lvl: 0 }; s.gear.push(g);
-  if (s.gear.length > BAG_MAX) { const used = usedGear(s), w = s.gear.filter(x => !used.has(x.id) && x !== g).sort((a, b) => gearValue(a) - gearValue(b))[0]; if (w) salvage(s, w.id); }
+  if (s.gear.length > BAG_MAX) { const used = usedGear(s), w = s.gear.filter(x => !used.has(x.id) && x !== g).sort((a, b) => (a.lvl > 0) - (b.lvl > 0) || gearValue(a) - gearValue(b))[0]; if (w) salvage(s, w.id); }
   return g;
 }
 export const usedGear = s => new Map(Object.entries(s.heroes).flatMap(([k, h]) => Object.values(h.gear).filter(Boolean).map(id => [id, k])));
@@ -128,7 +128,27 @@ export const gearCost = g => ({ credits: Math.round(140 * (g.rar + 1) * Math.pow
 export function upgradeGear(s, id) { const g = s.gear.find(x => x.id === id), c = gearCost(g); if (g.lvl >= GEAR_MAX || s.credits < c.credits || s.scrap < c.scrap) return false; s.credits -= c.credits; s.scrap -= c.scrap; g.lvl++; return true; }
 export const salvageValue = g => [3, 8, 20, 50][g.rar] + g.lvl * (g.rar + 1) * 2;
 export function salvage(s, id) { const i = s.gear.findIndex(x => x.id === id); if (i < 0 || usedGear(s).has(id)) return 0; const v = salvageValue(s.gear[i]); s.gear.splice(i, 1); s.scrap += v; return v; }
-export function salvageJunk(s) { const u = usedGear(s); return s.gear.filter(g => g.rar < 2 && !u.has(g.id)).map(g => salvage(s, g.id)).reduce((a, b) => a + b, 0); }
+// Teile, die das Team noch gebrauchen kann: bessere als die getragenen. Sie werden weder verschmolzen noch gesammelt zerlegt.
+export function keepers(s) {
+  const u = usedGear(s), keep = new Set();
+  for (const slot in GEAR_SLOTS) {
+    const worn = s.team.map(k => s.gear.find(g => g.id === s.heroes[k].gear[slot])).map(g => g ? gearValue(g) : -1).sort((a, b) => a - b);
+    s.gear.filter(g => g.slot === slot && !u.has(g.id)).sort((a, b) => gearValue(b) - gearValue(a)).forEach((g, i) => { if (i < worn.length && gearValue(g) > worn[i]) keep.add(g.id); });
+  } return keep;
+}
+// Frei verwendbar: nicht getragen, nicht verbessert, vom Team nicht gebraucht
+export function spare(s) { const u = usedGear(s), k = keepers(s); return s.gear.filter(g => !g.lvl && !u.has(g.id) && !k.has(g.id)); }
+export function salvageJunk(s) { return spare(s).filter(g => g.rar === 0).map(g => salvage(s, g.id)).reduce((a, b) => a + b, 0); }
+// Verschmelzen: FUSE gleiche Teile (Art und Seltenheit) werden sicher zu einem der naechsten Seltenheit
+export function fuse(s, slot, rar) {
+  const use = spare(s).filter(g => g.slot === slot && g.rar === rar).slice(0, FUSE); if (rar >= 3 || use.length < FUSE) return null;
+  const ids = new Set(use.map(g => g.id)), g = { id: ++s.gid, slot, rar: rar + 1, lvl: 0 }; s.gear = s.gear.filter(x => !ids.has(x.id)); s.gear.push(g); return g;
+}
+// Von unten nach oben, damit frisch Verschmolzenes gleich weiterzaehlt. Liefert nur, was am Ende uebrig ist.
+export function fuseAll(s) {
+  const made = []; for (let rar = 0; rar < 3; rar++) for (const slot in GEAR_SLOTS) for (let g; (g = fuse(s, slot, rar));) made.push(g);
+  return made.filter(g => s.gear.includes(g));
+}
 
 // ---- Titan-Raid ----
 export const RAID_STAGE = 10, raidOpen = s => s.stage > RAID_STAGE; // frei nach Sieg in Level 1-10
