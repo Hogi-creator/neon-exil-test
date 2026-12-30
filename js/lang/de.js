@@ -78,7 +78,7 @@ export default {
   'Elements: Chrome beats Neon, Neon beats Virus, Virus beats Chrome (+30% damage).': 'Elemente: Chrom schlägt Neon, Neon schlägt Virus, Virus schlägt Chrom (+30 % Schaden).',
   'Team': 'Team', 'Storage: {0} / {1} items': 'Lager: {0} / {1} Teile', 'Fuse and salvage': 'Verschmelzen & zerlegen', 'Fuse gear': 'Ausrüstung verschmelzen',
   '{0} items of the same type and rarity become one better item. It always works.': '{0} Teile gleicher Art und Seltenheit werden zu einem besseren. Das klappt immer.', 'Fuse everything': 'Alles verschmelzen',
-  'No spare items right now.': 'Gerade keine freien Teile.', 'Worn and improved items are never used.': 'Getragene und verbesserte Teile bleiben immer erhalten.',
+  'No spare items right now.': 'Gerade keine freien Teile.', 'Worn and improved items are never used up. They get better and keep their level.': 'Getragene und verbesserte Teile werden nie verbraucht. Sie werden besser und behalten ihre Stufe.', '{0} keeps +{1}': '{0} behält +{1}', 'Keeps +{0}': 'Behält +{0}',
   '{0} more are held back because your team can use them. Equip them first.': '{0} weitere sind zurückgelegt, weil dein Team sie gebrauchen kann. Lege sie zuerst an.', 'Salvage {0} commons': '{0} gewöhnliche zerlegen',
   '{0} new items, best: {1}': '{0} neue Teile, bestes: {1}', 'New: {0}, {1}': 'Neu: {0}, {1}', 'Distress Signal': 'Notruf-Funk', 'Who is still listening?': 'Wer hört noch zu?',
   'Signal Chips are only earned by playing: campaign, AFK loot, raid and daily goals. Duplicate heroes turn into 20 shards.': 'Funkchips gibt es nur im Spiel: durch Kampagne, AFK-Beute, Raid und Tagesziele. Doppelte Helden werden zu 20 Splittern.',

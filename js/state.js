@@ -139,15 +139,21 @@ export function keepers(s) {
 // Frei verwendbar: nicht getragen, nicht verbessert, vom Team nicht gebraucht
 export function spare(s) { const u = usedGear(s), k = keepers(s); return s.gear.filter(g => !g.lvl && !u.has(g.id) && !k.has(g.id)); }
 export function salvageJunk(s) { return spare(s).filter(g => g.rar === 0).map(g => salvage(s, g.id)).reduce((a, b) => a + b, 0); }
-// Verschmelzen: FUSE gleiche Teile (Art und Seltenheit) werden sicher zu einem der naechsten Seltenheit
+// Verschmelzen: FUSE gleiche Teile (Art und Seltenheit) werden sicher zu einem der naechsten Seltenheit.
+// Ist ein getragenes oder verbessertes dabei, wird es selbst aufgewertet und behaelt Stufe und Traeger; verbraucht werden nur freie Teile.
+export function fuseBase(s, slot, rar) {
+  const u = usedGear(s), rank = g => (s.team.includes(u.get(g.id)) ? 200 : 0) + g.lvl * 10 + (u.has(g.id) ? 1 : 0);
+  return s.gear.filter(g => g.slot === slot && g.rar === rar && (g.lvl || u.has(g.id))).sort((a, b) => rank(b) - rank(a))[0] || null;
+}
+export function fusable(s, slot, rar) { const base = fuseBase(s, slot, rar), use = spare(s).filter(g => g.slot === slot && g.rar === rar); return { base, use, n: use.length + (base ? 1 : 0) }; }
 export function fuse(s, slot, rar) {
-  const use = spare(s).filter(g => g.slot === slot && g.rar === rar).slice(0, FUSE); if (rar >= 3 || use.length < FUSE) return null;
-  const ids = new Set(use.map(g => g.id)), g = { id: ++s.gid, slot, rar: rar + 1, lvl: 0 }; s.gear = s.gear.filter(x => !ids.has(x.id)); s.gear.push(g); return g;
+  const { base, use, n } = fusable(s, slot, rar); if (rar >= 3 || n < FUSE) return null;
+  const g = base || use[0], gone = new Set(use.filter(x => x !== g).slice(0, FUSE - 1).map(x => x.id)); s.gear = s.gear.filter(x => !gone.has(x.id)); g.rar++; return g;
 }
 // Von unten nach oben, damit frisch Verschmolzenes gleich weiterzaehlt. Liefert nur, was am Ende uebrig ist.
 export function fuseAll(s) {
-  const made = []; for (let rar = 0; rar < 3; rar++) for (const slot in GEAR_SLOTS) for (let g; (g = fuse(s, slot, rar));) made.push(g);
-  return made.filter(g => s.gear.includes(g));
+  const made = new Set(); for (let rar = 0; rar < 3; rar++) for (const slot in GEAR_SLOTS) for (let g; (g = fuse(s, slot, rar));) made.add(g);
+  return [...made].filter(g => s.gear.includes(g));
 }
 
 // ---- Titan-Raid ----
