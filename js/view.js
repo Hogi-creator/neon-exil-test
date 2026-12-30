@@ -13,7 +13,7 @@ export class BattleView {
     this.resize(); this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(cv); this.sync(); this.loop = this.loop.bind(this); requestAnimationFrame(this.loop);
   }
   destroy() { this.dead = true; this.ro.disconnect(); }
-  resize() { const r = this.cv.getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1); if (!r.width) return; this.cv.width = r.width * d; this.cv.height = r.height * d; this.k = this.cv.width / W; this.H = this.cv.height / this.k; for (const v of this.v.values()) this.place(v); }
+  resize() { const r = this.cv.getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1); if (!r.width) return; this.cv.width = r.width * d; this.cv.height = r.height * d; this.k = this.cv.width / W; this.H = this.cv.height / this.k; const hud = this.cv.parentElement.querySelector('.bt > .info')?.getBoundingClientRect(); this.top = ((hud ? hud.bottom - r.top : 50) + 5) * W / r.width; for (const v of this.v.values()) this.place(v); }
   sync() { // neue Einheiten (Welle) aufnehmen
     const ids = new Set(this.b.units.map(u => u.id)); for (const id of [...this.v.keys()]) if (!ids.has(id)) this.v.delete(id);
     for (const u of this.b.units) if (!this.v.has(u.id)) { const v = { u, hp: u.hp, off: u.side ? 160 : -160, ox: 0, oy: 0, flash: 0, alpha: 1, seed: u.id * 1.7, st: [] }; this.place(v); this.v.set(u.id, v); }
@@ -23,6 +23,8 @@ export class BattleView {
     v.h = Math.min(182, H * .3) * (u.size || 1);
     if (u.boss) { v.x = 306; v.y = base + step * 1.15; }
     else { const col = [0, 1, 0, 1][n] ? 152 : 64; v.x = u.side ? W - col : col; v.y = base + step * [.35, 1.05, 1.75, 2.45][n]; if (u.side && this.b.waves[this.b.wave]?.some(w => w.boss)) { v.x = 366; v.y = base + step * 2.4; } }
+    // Platz fuer Attackenname (30), Statussymbole und Balken ueber dem Kopf freihalten
+    const tall = ANIM[u.key].f[0][2] * this.scale(v) + (u.fly || 0), room = v.y - this.top - 30 - 32; if (tall > room) v.h *= room / tall;
   }
   wait(ms) { return new Promise(r => setTimeout(r, ms / this.speed)); }
   tween(ms, f) { return new Promise(r => { const s = performance.now(), d = ms / this.speed, st = () => { if (this.dead) return r(); const t = Math.min(1, (performance.now() - s) / d); f(t); t < 1 ? requestAnimationFrame(st) : r(); }; st(); }); }
@@ -32,12 +34,11 @@ export class BattleView {
   pose(v, p) { if (v.dying && p !== HURT) return; const n = ANIM[v.u.key].f.length; v.pose = p < n ? p : IDLE; v.pop = 1; }
   mid(v) { return [v.x + v.ox, v.y - v.h * (v.u.key === 'drone' ? .9 : .55)]; }
   burst(x, y, c, n = 12, sp = 3) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.3, s = (.3 + Math.random()) * sp; this.fx.push({ k: 'p', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 1, c, l: 1, d: .03 + Math.random() * .03, s: 2 + (Math.random() * 3 | 0) }); } }
-  say(id, text, color, big) { const v = this.v.get(id); if (!v) return; const [x, y] = this.mid(v); this.txt.push({ x: x + (Math.random() * 24 - 12), y: y - v.h * .3, text, color, l: 1, big }); }
+  say(id, text, color, big) { const v = this.v.get(id); if (!v) return; const [x, y] = this.mid(v); this.txt.push({ x: x + (Math.random() * 24 - 12), y: y - v.h * (v.u.boss ? .02 : .3), text, color, l: 1, big }); }
 
   async enter() { await this.tween(420, t => { for (const v of this.v.values()) v.off = (v.u.side ? 160 : -160) * (1 - t) ** 3; }); }
   async play(actor, i, ev) {
     const sk = actor.skills[i], v = this.v.get(actor.id), col = actor.glow || '#ff4a5a', dir = actor.side ? -1 : 1;
-    v.front = 2; for (const e of ev) if (e.t === 'dmg') this.v.get(e.id).front ||= 1; // Beteiligte vor allen anderen zeichnen
     this.banner = !actor.side || i ? { text: sk.name, l: 1, side: actor.side, color: col } : null;
     if (i === 2) { sfx.ult(); this.dim = 1; this.focus = actor.id; this.pose(v, POWER); for (let k = 0; k < 24; k++) this.fx.push({ k: 'p', x: v.x + Math.random() * 90 - 45, y: v.y, vx: 0, vy: -2 - Math.random() * 4, c: col, l: 1, d: .025, s: 3 }); await this.wait(560); }
     const hits = ev.filter(e => e.t === 'dmg'), rest = ev.filter(e => e.t !== 'dmg'), ids = [...new Set(hits.map(e => e.id))], single = ids.length === 1 && this.v.get(ids[0]);
@@ -64,7 +65,7 @@ export class BattleView {
       }
       await this.wait(120); const ex = v.ox; await this.tween(150, t => { v.ox = ex * (1 - t); });
     } else { this.pose(v, POWER); this.burst(...this.mid(v), col, 14); await this.wait(280); }
-    this.effects(rest); this.dim = 0; this.focus = null; await this.wait(hits.length > 1 || rest.length ? 330 : 240); this.pose(v, IDLE); v.ox = v.oy = 0; for (const o of this.v.values()) o.front = 0;
+    this.effects(rest); this.dim = 0; this.focus = null; await this.wait(hits.length > 1 || rest.length ? 330 : 240); this.pose(v, IDLE); v.ox = v.oy = 0;
   }
   ghost(v, c) { if (!still) this.fx.push({ k: 'ghost', v, x: v.x + v.ox, y: v.y + v.oy, p: v.pose, c, l: .6, d: .05 }); }
   hit(e, col) {
@@ -89,7 +90,8 @@ export class BattleView {
     this.shake *= .85 ** dt; if (this.shake > .3) x.translate((Math.random() - .5) * this.shake, (Math.random() - .5) * this.shake);
     const bg = imgs[this.bg]; { const s = Math.max(W / bg.width, H / bg.height) * 1.02; x.drawImage(bg, (W - bg.width * s) / 2, (H * .53) - bg.height * s * .521 > 0 ? 0 : Math.max(H - bg.height * s, H * .53 - bg.height * s * .521), bg.width * s, bg.height * s); }
     this.dimA = (this.dimA || 0) + ((this.dim ? .62 : 0) - (this.dimA || 0)) * .2 * dt; if (this.dimA > .02) { x.fillStyle = `rgba(6,6,16,${this.dimA})`; x.fillRect(-9, -9, W + 18, H + 18); }
-    const list = [...this.v.values()].sort((a, b) => (a.front || 0) - (b.front || 0) || a.y + a.oy - b.y - b.oy);
+    // Reihenfolge nur nach Bodenhoehe: wer weiter hinten steht, bleibt auch beim Angriff hinter den Vorderen
+    const list = [...this.v.values()].sort((a, b) => a.y + a.oy - b.y - b.oy);
     for (const v of list) this.unit(x, v, t, dt);
     this.fx = this.fx.filter(p => (p.l -= p.d * dt) > 0);
     for (const p of this.fx) {
@@ -103,7 +105,7 @@ export class BattleView {
     if (!still) { x.fillStyle = 'rgba(170,200,235,.2)'; for (const r of this.rain) { r[1] += .02 * r[2] * dt; if (r[1] > 1) { r[1] = 0; r[0] = Math.random(); } x.fillRect(r[0] * W | 0, r[1] * H | 0, 1, 9 * r[2]); } }
     x.textAlign = 'center'; this.txt = this.txt.filter(p => (p.l -= .018 * dt) > 0);
     for (const p of this.txt) { p.y -= .7 * dt; x.globalAlpha = Math.min(1, p.l * 2.5); this.text(p.text, Math.max(44, Math.min(W - 44, p.x)), p.y, p.big ? 27 : /^\+?\d/.test(p.text) ? 20 : 14, p.color); } x.globalAlpha = 1;
-    if (this.banner && (this.banner.l -= .016 * dt) > 0) { const n = this.banner, a = Math.min(1, n.l * 3); x.globalAlpha = a; x.fillStyle = 'rgba(10,11,20,.8)'; x.fillRect(0, H * .27 - 20, W, 30); x.fillStyle = n.color; x.fillRect(0, H * .27 - 20, W, 2); x.fillRect(0, H * .27 + 8, W, 2); this.text(n.text, W / 2, H * .27 + 1, 19, '#fff'); x.globalAlpha = 1; }
+    if (this.banner && (this.banner.l -= .016 * dt) > 0) { const n = this.banner, a = Math.min(1, n.l * 3); x.globalAlpha = a; x.fillStyle = 'rgba(10,11,20,.8)'; x.fillRect(0, this.top, W, 30); x.fillStyle = n.color; x.fillRect(0, this.top, W, 2); x.fillRect(0, this.top + 28, W, 2); this.text(n.text, W / 2, this.top + 21, 19, '#fff'); x.globalAlpha = 1; }
     requestAnimationFrame(this.loop);
   }
   text(s, X, Y, size, c) { const x = this.x; x.font = `${size * 1.25 | 0}px "Jersey 10", monospace`; x.lineWidth = 4; x.lineJoin = 'round'; x.strokeStyle = '#0a0b12'; x.strokeText(s, X, Y); x.fillStyle = c; x.fillText(s, X, Y); }
