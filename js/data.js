@@ -93,6 +93,12 @@ export const HEROES = {
       S('Hammer Blow', '100% Attack. 30% chance of Attack −.', 'foe', { mult: 1, anim: 'melee', fx: [['atkDown', .3, 2]] }),
       S('Order Refused', 'Taunts all enemies and gains a Shield worth 30% of his HP.', 'self', { cd: 4, anim: 'cast', fx: [['taunt', 1, 2], ['shield', 1, 2, .3]] }),
       S('Desertion', '140% Attack to all, heals Kade for 30% of the damage. 40% chance to Stun.', 'foes', { mult: 1.4, drain: .3, anim: 'cast', fx: [['stun', .4, 1]] }) ] },
+  amara: { name: 'Amara', title: 'Golden Hand', rar: 3, el: 'chrom', role: 'Healer', healer: 1, hp: 880, atk: 88, def: 78, spd: 103, glow: '#ffd060',
+    bio: 'Spent 20 years operating on corporate bosses. Now she only operates out of conviction.',
+    skills: [
+      S('Golden Needle', '95% Attack. 35% chance of Attack −.', 'foe', { mult: .95, fx: [['atkDown', .35, 2]] }),
+      S('Six Hands', 'Heals the weakest ally for 45%, removes negative effects and grants Regeneration for 2 turns.', 'ally', { heal: .45, cleanse: 1, cd: 3, anim: 'cast', fx: [['regen', 1, 2]] }),
+      S('Golden Hour', 'Heals everyone for 36%, removes negative effects and grants a Shield worth 15% of their HP.', 'allies', { heal: .36, cleanse: 1, anim: 'cast', fx: [['shield', 1, 2, .15]] }) ] },
 };
 const E = (name, el, hp, atk, def, spd, h, skills, o = {}) => ({ name, el, hp, atk, def, spd, size: h, skills, ...o });
 export const ENEMIES = {
@@ -107,16 +113,36 @@ export const ENEMIES = {
   hunter: E('Sky Hunter', 'chrom', 500, 92, 46, 116, .95, [S('Double Shot', '', 'foe', { mult: .52, hits: 2 }), S('Barrage', '', 'foes', { mult: .55, cd: 3 })], { fly: 22 }),
   clone: E('Failed Copy', 'virus', 640, 100, 52, 108, .98, [S('Hollow Claw', '', 'foe', { mult: 1, drain: .3, anim: 'melee' }), S('Copy Error', '', 'foe', { mult: 1.6, cd: 3, drain: .5, anim: 'melee' })]),
   lawyer: E('Lawyer Droid', 'neon', 680, 84, 76, 104, 1.02, [S('Lawsuit', '', 'foe', { mult: 1, fx: [['atkDown', .25, 2]] }), S('Cease and Desist', '', 'foes', { mult: .5, cd: 4, fx: [['spdDown', .6, 2]] })]),
+  hound: E('Junk Hound', 'virus', 500, 84, 42, 113, .66, [S('Bite', '', 'foe', { mult: 1, anim: 'melee' }), S('Pack Instinct', '', 'foe', { mult: 1.3, cd: 3, anim: 'melee', fx: [['defDown', .5, 2]] })]),
+  firebug: E('Firebug', 'virus', 540, 84, 44, 102, .92, [S('Molotov', '', 'foe', { mult: .95, fx: [['burn', .3, 2]] }), S('Sea of Flames', '', 'foes', { mult: .5, cd: 4, fx: [['burn', .5, 2]] })]),
+  vending: E('Vending Brawler', 'neon', 800, 72, 80, 88, .98, [S('Coin Return', '', 'foe', { mult: 1.05, anim: 'melee' }), S('Out of Order', '', 'foe', { mult: 1.2, cd: 4, anim: 'melee', fx: [['stun', .4, 1]] })]),
+  skater: E('Glitch Skater', 'neon', 520, 90, 44, 117, .97, [S('Data Whip', '', 'foe', { mult: 1 }), S('Lag', '', 'foe', { mult: 1.2, cd: 3, fx: [['spdDown', .8, 2]] })]),
+  crawler: E('Drain Crawler', 'virus', 820, 72, 70, 86, .58, [S('Tongue Lash', '', 'foe', { mult: 1.05 }), S('Bile', '', 'foes', { mult: .5, cd: 4, fx: [['poison', .5, 2]] })]),
+  plague: E('Plague Doctor', 'virus', 640, 86, 56, 101, 1.12, [S('Censer', '', 'foe', { mult: 1, anim: 'melee', fx: [['poison', .25, 2]] }), S('Bloodletting', '', 'foe', { mult: 1.4, cd: 3, drain: .5 })]),
+  brute: E('Rail Brute', 'chrom', 860, 82, 78, 88, 1.1, [S('Wrench', '', 'foe', { mult: 1.05, anim: 'melee' }), S('Tighten the Screws', '', 'foe', { mult: 1.4, cd: 4, anim: 'melee', fx: [['defDown', .7, 2]] })]),
+  walker: E('Sentry Walker', 'chrom', 760, 80, 82, 92, .92, [S('Twin Cannon', '', 'foe', { mult: .52, hits: 2 }), S('Suppressing Fire', '', 'foes', { mult: .5, cd: 3, fx: [['spdDown', .4, 2]] })]),
+  shock: E('Shock Trooper', 'neon', 780, 82, 80, 98, 1.02, [S('Stun Baton', '', 'foe', { mult: 1, anim: 'melee', fx: [['stun', .15, 1]] }), S('Energy Shield', '', 'self', { cd: 4, anim: 'cast', fx: [['shield', 1, 2, .25], ['taunt', .5, 2]] })]),
+  acolyte: E('Core Acolyte', 'neon', 620, 92, 54, 103, 1.02, [S('Ring of Light', '', 'foe', { mult: 1.05 }), S('Communion', '', 'allies', { heal: .12, cd: 4, anim: 'cast', fx: [['atkUp', .6, 2]] })]),
+  butler: E('Combat Butler', 'chrom', 600, 96, 58, 114, 1.02, [S('Serving Tray', '', 'foe', { mult: 1, anim: 'melee' }), S('Dinner Is Served', '', 'foe', { mult: 1.7, cd: 3, critAdd: .3, anim: 'melee' })]),
+  marble: E('Marble Guardian', 'chrom', 960, 78, 92, 84, 1.14, [S('Marble Fist', '', 'foe', { mult: 1.1, anim: 'melee' }), S('Monument', '', 'self', { cd: 4, anim: 'cast', fx: [['defUp', 1, 2], ['taunt', .6, 2]] })]),
+  // Mini-Bosse: eigene Figuren, dritte Attacke laedt sich ueber Energie auf
+  rivetking: E('Rivet King', 'virus', 1340, 86, 51, 96, 1.22, [S('Rivet Shot', '', 'foe', { mult: 1.05 }), S('Belly Laugh', '', 'self', { cd: 4, anim: 'cast', fx: [['atkUp', 1, 2]] }), S('Rivet Rain', '', 'foes', { mult: .75, anim: 'cast', fx: [['defDown', .5, 2]] })], { mini: 1 }),
+  nightshade: E('Nightshade', 'neon', 1300, 104, 50, 114, 1.22, [S('Fan Strike', '', 'foe', { mult: .52, hits: 2, anim: 'melee' }), S('Fox Fire', '', 'foe', { mult: 1.6, cd: 3, critAdd: .3 }), S('Night of Blades', '', 'foes', { mult: .75, anim: 'cast', fx: [['spdDown', .6, 2]] })], { mini: 1 }),
+  alpharat: E('Alpha Rat', 'virus', 1400, 99, 50, 108, 1.06, [S('Steel Claws', '', 'foe', { mult: .55, hits: 2, anim: 'melee' }), S('Plague Bite', '', 'foe', { mult: 1.2, cd: 3, anim: 'melee', fx: [['poison', .8, 2]] }), S('Plague Wave', '', 'foes', { mult: .75, anim: 'cast', fx: [['poison', .8, 2]] })], { mini: 1 }),
+  conductor: E('Chief Conductor', 'chrom', 1700, 96, 74, 100, 1.36, [S('Claw Punch', '', 'foe', { mult: 1.05, anim: 'melee' }), S('Fare Dodger', '', 'foe', { mult: 1.3, cd: 4, anim: 'melee', fx: [['stun', .5, 1]] }), S('All Aboard', '', 'foes', { mult: .75, anim: 'cast', fx: [['stun', .25, 1]] })], { mini: 1 }),
+  kessler: E('Captain Kessler', 'neon', 1800, 90, 86, 98, 1.26, [S('Plasma Saber', '', 'foe', { mult: 1.05, anim: 'melee' }), S('Riposte', '', 'self', { cd: 4, anim: 'cast', fx: [['defUp', 1, 2], ['shield', 1, 2, .15]] }), S('Covering Fire', '', 'foes', { mult: .75, anim: 'cast', fx: [['atkDown', .6, 2]] })], { mini: 1 }),
+  vexa2: E('Vexa 2.0', 'chrom', 1560, 110, 60, 108, 1.16, [S('Golden Fist', '', 'foe', { mult: 1.05, anim: 'melee' }), S('Perfect Copy', '', 'foe', { mult: 1.7, cd: 3, anim: 'melee', fx: [['defDown', .85, 2]] }), S('Copied Storm', '', 'foes', { mult: .75, anim: 'cast', fx: [['burn', .7, 2]] })], { mini: 1 }),
   boss_sludge: E('MOTHER SLUDGE', 'virus', 3900, 104, 78, 92, 1.75, [S('Pressure Jet', '', 'foe', { mult: 1.15, fx: [['poison', .4, 2]] }), S('Backflow', '', 'foes', { mult: .75, cd: 3, fx: [['poison', .6, 2]] })], { boss: 1 }),
   boss_express: E('EXPRESS-13', 'chrom', 3300, 116, 86, 108, 1.75, [S('Rear-End Collision', '', 'foe', { mult: 1.3, anim: 'melee' }), S('Passing Through', '', 'foes', { mult: .8, cd: 3, fx: [['stun', .2, 1]] })], { boss: 1 }),
-  boss_zero: E('DIRECTOR ZERO', 'virus', 3900, 120, 88, 106, 1.75, [S('Golden Cut', '', 'foe', { mult: 1.25, drain: .2, anim: 'melee' }), S('Mass Layoff', '', 'foes', { mult: .85, cd: 3, fx: [['defDown', .5, 2]] })], { boss: 1 }),
-  boss_crusher: E('PRESS-09', 'chrom', 3300, 104, 82, 94, 1.75, [S('Hydraulic Fist', '', 'foe', { mult: 1.2, anim: 'melee' }), S('Scrap Hail', '', 'foes', { mult: .8, cd: 3, fx: [['defDown', .4, 2]] })], { boss: 1 }),
-  boss_oni: E('ONI COLLECTOR', 'virus', 3100, 116, 74, 104, 1.75, [S('Debt Collection', '', 'foe', { mult: 1.25, anim: 'melee' }), S('Compound Interest', '', 'foes', { mult: .85, cd: 3, fx: [['burn', .5, 2]] })], { boss: 1 }),
+  boss_zero: E('DIRECTOR ZERO', 'chrom', 3900, 120, 88, 106, 1.75, [S('Golden Cut', '', 'foe', { mult: 1.25, drain: .2, anim: 'melee' }), S('Mass Layoff', '', 'foes', { mult: .85, cd: 3, fx: [['defDown', .5, 2]] })], { boss: 1 }),
+  boss_crusher: E('PRESS-09', 'virus', 3300, 104, 82, 94, 1.75, [S('Hydraulic Fist', '', 'foe', { mult: 1.2, anim: 'melee' }), S('Scrap Hail', '', 'foes', { mult: .8, cd: 3, fx: [['defDown', .4, 2]] })], { boss: 1 }),
+  boss_oni: E('ONI COLLECTOR', 'neon', 3100, 116, 74, 104, 1.75, [S('Debt Collection', '', 'foe', { mult: 1.25, anim: 'melee' }), S('Compound Interest', '', 'foes', { mult: .85, cd: 3, fx: [['burn', .5, 2]] })], { boss: 1 }),
   boss_titan: E('TITAN CORE-0', 'neon', 3700, 110, 90, 98, 1.75, [S('Icebreaker', '', 'foe', { mult: 1.2 }), S('Meltdown', '', 'foes', { mult: .85, cd: 3, fx: [['atkDown', .4, 2]] })], { boss: 1 }),
 };
+// el = Hauptelement: rund 70 % der Gegner kommen aus foes (alle vom Hauptelement), der Rest aus mix. Mini-Boss und Boss haben es auch.
 export const CHAPTERS = [
-  { name: 'Rust Docks', bg: 'bg_docks', foes: ['punk', 'drone', 'spider'], boss: 'boss_crusher',
-    mini: { key: 'punk', name: 'Rivet King', skill: S('Rivet Rain', '', 'foes', { mult: .75, anim: 'cast', fx: [['defDown', .5, 2]] }) },
+  { name: 'Rust Docks', bg: 'bg_docks', el: 'virus', foes: ['punk', 'hound', 'firebug'], mix: ['spider', 'drone'], boss: 'boss_crusher',
+    mini: 'rivetking',
     lines: [
       "Glimm: Beep. Arm online, pulse steady. Someone up ahead is guarding scrap.\nVexa: Good. I need spare parts.",
       "Vexa: They wear the mark of the Press. It isn’t just eating scrap anymore. It takes people.",
@@ -130,8 +156,8 @@ export const CHAPTERS = [
       "PRESS-09: INTAKE OPEN. PLEASE STEP INSIDE.\nVexa: You first.",
     ],
     story: ['Glimm: Beep. Three signals ahead. None of them friendly.', 'Vexa: For weeks the Press has been eating people instead of scrap. Today we pull the plug.'] },
-  { name: 'Neon Market', bg: 'bg_market', foes: ['punk', 'ninja', 'drone', 'guard'], boss: 'boss_oni',
-    mini: { key: 'ninja', name: 'Nightshade', skill: S('Night of Blades', '', 'foes', { mult: .75, anim: 'cast', fx: [['spdDown', .6, 2]] }) },
+  { name: 'Neon Market', bg: 'bg_market', el: 'neon', foes: ['vending', 'skater', 'drone'], mix: ['ninja', 'guard'], boss: 'boss_oni',
+    mini: 'nightshade',
     lines: [
       "Vexa: The Press shipped its cargo to the market. Someone here is buying people.",
       "Orin: Smile, but don’t stop walking. Every stall has a camera.",
@@ -145,8 +171,8 @@ export const CHAPTERS = [
       "ONI COLLECTOR: Your debt: one arm, one eye, one life.\nVexa: Then read me the small print.",
     ],
     story: ['Vexa: Everything at the market has a price. Us too, apparently.', 'Glimm: Beep. Bounty: 40,000. Glimm’s share: 0. Glimm is offended.'] },
-  { name: 'Sluiceworks', bg: 'bg_sluice', foes: ['rat', 'chem', 'spider', 'punk'], boss: 'boss_sludge',
-    mini: { key: 'rat', name: 'Alpha Rat', skill: S('Plague Wave', '', 'foes', { mult: .75, anim: 'cast', fx: [['poison', .8, 2]] }) },
+  { name: 'Sluiceworks', bg: 'bg_sluice', el: 'virus', foes: ['rat', 'crawler', 'plague'], mix: ['chem', 'spider'], boss: 'boss_sludge',
+    mini: 'alpharat',
     lines: [
       "Orin: The Collector’s books lead down here. What he couldn’t sell went down the drain.",
       "Glimm: Beep. Methane level: high. No sparks, please. Glimm is looking at Vexa’s arm.",
@@ -160,8 +186,8 @@ export const CHAPTERS = [
       "MOTHER SLUDGE: You threw me away. Everyone throws me away.\nVexa: Me too. But I don’t eat people for it.",
     ],
     story: ['Glimm: Beep. Water quality: no.', 'Vexa: This is where the corporation dumps what it wants to forget. By now it has a name and a bad mood.'] },
-  { name: 'Skyrail', bg: 'bg_rail', foes: ['warden', 'hunter', 'drone', 'ninja'], boss: 'boss_express',
-    mini: { key: 'warden', name: 'Chief Conductor', skill: S('All Aboard', '', 'foes', { mult: .75, anim: 'cast', fx: [['stun', .25, 1]] }) },
+  { name: 'Skyrail', bg: 'bg_rail', el: 'chrom', foes: ['hunter', 'brute', 'walker'], mix: ['warden', 'ninja'], boss: 'boss_express',
+    mini: 'conductor',
     lines: [
       "Echo: I cracked the timetable. Project Zero travels by night train, without a single stop.",
       "Vexa: Don’t look down.\nGlimm: Beep. Glimm looked down. 412 meters.",
@@ -175,8 +201,8 @@ export const CHAPTERS = [
       "EXPRESS-13: NEXT STOP: NONE.\nVexa: Glimm, pull the emergency brake.",
     ],
     story: ['Vexa: The train runs nonstop to the Core Sector. We’re boarding anyway.', 'Glimm: Beep. Tickets: 0. Pursuers: 9. Glimm recommends: run.'] },
-  { name: 'Core Sector', bg: 'bg_core', foes: ['guard', 'ninja', 'spider', 'drone'], boss: 'boss_titan',
-    mini: { key: 'guard', name: 'Captain Kessler', skill: S('Covering Fire', '', 'foes', { mult: .75, anim: 'cast', fx: [['atkDown', .6, 2]] }) },
+  { name: 'Core Sector', bg: 'bg_core', el: 'neon', foes: ['shock', 'acolyte', 'drone'], mix: ['guard', 'ninja'], boss: 'boss_titan',
+    mini: 'kessler',
     lines: [
       "Vexa: The lab is still behind the same door. They didn’t even change the lock.",
       "Brakk: Corporate guards. Good boots, bad bosses.",
@@ -190,8 +216,8 @@ export const CHAPTERS = [
       "TITAN CORE-0: INTRUDER IDENTIFIED. WELCOME BACK, 0773.\nVexa: Keep the arm. I like the new one better.",
     ],
     story: ['Vexa: Up there is where they took my arm. I’m not getting it back. I’m bringing the new one.', 'Glimm: Beep. Titan signature confirmed. Glimm is staying anyway.'] },
-  { name: 'Zero Tower', bg: 'bg_tower', foes: ['clone', 'lawyer', 'guard', 'hunter'], boss: 'boss_zero',
-    mini: { key: 'clone', name: 'Vexa 2.0', skill: S('Copied Storm', '', 'foes', { mult: .75, anim: 'cast', fx: [['burn', .7, 2]] }) },
+  { name: 'Zero Tower', bg: 'bg_tower', el: 'chrom', foes: ['butler', 'marble', 'guard'], mix: ['clone', 'lawyer'], boss: 'boss_zero',
+    mini: 'vexa2',
     lines: [
       "Echo: The whole city is watching. The Director has locked himself in at the very top.",
       "Glimm: Beep. 88 floors. Elevator: out of order. Of course.",
@@ -222,6 +248,7 @@ export const SPR = {
   vexa: { k: 1, w: 141, x: 80, y: 42, h: 376 }, brakk: { k: 1.2, w: 255, x: 162, y: 45, h: 335 }, lumen: { k: 1.2, w: 134, x: 51, y: 45, h: 295 }, koji: { k: 1.2, w: 231, x: 100, y: 45, h: 308 },
   nyx: { k: 1.2, w: 164, x: 108, y: 45, h: 289 }, fuse: { k: 1.18, w: 202, x: 74, y: 48, h: 315 }, sable: { k: 1.2, w: 221, x: 73, y: 38, h: 292 }, orin: { k: 1.18, w: 193, x: 75, y: 70, h: 344 },
   mirra: { k: 1.2, w: 178, x: 66, y: 45, h: 298 }, tombo: { k: 1.2, w: 226, x: 125, y: 42, h: 303 }, echo: { k: 1.18, w: 191, x: 82, y: 45, h: 285 }, kade: { k: 1.26, w: 254, x: 105, y: 38, h: 313 },
+  amara: { k: 1.3, w: 166, x: 88, y: 58, h: 300 },
   rat: { k: 1.28 }, chem: { k: 1.24 }, warden: { k: 1.14 }, hunter: { k: 1.28 }, clone: { k: 1.18 }, lawyer: { k: 1.2 }, boss_express: { k: 1.12 }, boss_zero: { k: 1.06 },
   punk: { k: 1.26, x: 95 }, guard: { k: 1.48, x: 82 }, ninja: { k: 1.58, x: 72 },
 };

@@ -1,7 +1,7 @@
 // Spielstand, Fortschritt, Wirtschaft. Ohne DOM.
-import { HEROES, ENEMIES, CHAPTERS, GEAR_SLOTS, RATES, STAR_COST, QUESTS } from './data.js';
+import { ELEMENTS, HEROES, ENEMIES, CHAPTERS, GEAR_SLOTS, RATES, STAR_COST, QUESTS } from './data.js';
 import { T } from './i18n.js'; import { AD_PLACEMENTS } from './monetize.js';
-export const KEY = 'neon-exil-save', AFK_CAP = 12 * 3600e3, RAID_TRIES = 3, RAID_LIMIT = 14, GEAR_MAX = 10, BAG_MAX = 80, FUSE = 5, VERSION = '0.4.0';
+export const KEY = 'neon-exil-save', AFK_CAP = 12 * 3600e3, RAID_TRIES = 3, RAID_LIMIT = 14, GEAR_MAX = 10, BAG_MAX = 80, FUSE = 5, VERSION = '0.5.0';
 const H = 3600e3;
 export const day = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(); };
 export function fresh(now = Date.now()) {
@@ -23,8 +23,11 @@ export const boosted = (s, k, now = Date.now()) => s.boosts[k] > now;
 export const addBoost = (s, [k, ms], now = Date.now()) => { s.boosts[k] = Math.max(now, s.boosts[k]) + ms; };
 export const levelCap = h => 20 + h.star * 20;
 export const gearValue = g => g.slot === 'chip' ? Math.round(2 + g.rar * 3 + g.lvl * (.4 + g.rar * .3)) : Math.round((5 + g.rar * 6) * (1 + g.lvl * .15));
+// Ersatzhelden teilen automatisch das Level des viertstaerksten Helden (hoechstens bis zu ihrer Sterngrenze)
+export const sharedLevel = s => Object.values(s.heroes).map(h => h.lvl).sort((a, b) => b - a)[3] || 1;
+export const heroLevel = (s, k) => { const h = s.heroes[k]; return h ? Math.max(h.lvl, Math.min(sharedLevel(s), levelCap(h))) : 1; };
 export function heroStats(s, key, now = Date.now(), withBoost = true) {
-  const b = HEROES[key], h = s.heroes[key] || H0(), m = (1 + .085 * (h.lvl - 1)) * (1 + .16 * (h.star - 1)) * (withBoost && boosted(s, 'power', now) ? 2 : 1);
+  const b = HEROES[key], h = s.heroes[key] || H0(), m = (1 + .085 * (heroLevel(s, key) - 1)) * (1 + .16 * (h.star - 1)) * (withBoost && boosted(s, 'power', now) ? 2 : 1);
   const g = { atk: 0, hp: 0, def: 0, spd: 0 };
   for (const slot in GEAR_SLOTS) { const it = s.gear.find(x => x.id === h.gear[slot]); if (it) g[GEAR_SLOTS[slot].stat] += gearValue(it); }
   return { hp: Math.round(b.hp * m * (1 + g.hp / 100)), atk: Math.round(b.atk * m * (1 + g.atk / 100)), def: Math.round(b.def * m * (1 + g.def / 100)), spd: b.spd + g.spd, crit: b.crit || .12 };
@@ -41,12 +44,12 @@ export function stageInfo(n) {
 }
 const foeMult = n => (.42 + .15 * n) * Math.pow(1.016, Math.max(0, n - 10));
 function foe(key, n, k = 1) { const e = ENEMIES[key], m = foeMult(n) * k; return { key, ...e, hp: e.hp * m, atk: e.atk * m, def: e.def * m }; }
+export const counter = el => Object.keys(ELEMENTS).find(k => ELEMENTS[k].beats === el);
 export function stageWaves(n) {
-  const { ch, boss, mini, i } = stageInfo(n), p = j => ch.foes[(n * 7 + j * 5 + (j * n) % 3) % ch.foes.length];
+  // 7 von 10 Plaetzen gehen ans Hauptelement; benachbarte Plaetze bekommen verschiedene Figuren
+  const { ch, boss, mini, i } = stageInfo(n), p = j => { const l = (n * 3 + j * 7) % 10 < 3 ? ch.mix : ch.foes; return l[(n + j) % l.length]; };
   if (boss) return [[p(0), p(1), p(2)].map(k => foe(k, n, .9)), [foe(ch.boss, n), foe(p(3), n, .8)]];
-  if (mini) { // Mini-Boss: verstaerkter Gegner des Kapitels mit eigener Spezialattacke
-    const m = foe(ch.mini.key, n); return [[p(0), p(1)].map(k => foe(k, n)), [foe(p(3) === ch.mini.key ? ch.foes.find(f => f !== ch.mini.key) : p(3), n, .8), { ...m, name: ch.mini.name, mini: 1, hp: m.hp * 2.4, atk: m.atk * 1.1, def: m.def * 1.1, size: m.size * 1.3, skills: [m.skills[0], m.skills[1] || m.skills[0], ch.mini.skill] }]];
-  }
+  if (mini) return [[p(0), p(1)].map(k => foe(k, n)), [foe(p(3), n, .8), foe(ch.mini, n)]];
   const c = n === 1 ? [1, 1] : n === 2 ? [1, 2] : n < 6 ? [2, 2] : i < 6 ? [2, 3] : n < 20 ? [3, 3] : [3, 4];
   return c.map((cnt, w) => Array.from({ length: cnt }, (_, j) => foe(p(j + w * 3), n)));
 }
@@ -96,7 +99,12 @@ export function warp(s, rand = Math.random, now = Date.now()) {
 
 // ---- Helden ----
 export const levelCost = l => ({ credits: Math.round(55 * Math.pow(l, 1.32)), cores: Math.round(10 * Math.pow(l, 1.3)) });
-export function levelUp(s, k) { const h = s.heroes[k], c = levelCost(h.lvl); if (h.lvl >= levelCap(h) || s.credits < c.credits || s.cores < c.cores) return false; s.credits -= c.credits; s.cores -= c.cores; h.lvl++; quest(s, 'level'); return true; }
+// Wer ein geteiltes Level hat, tauscht vor dem Aufstieg das eigene mit dem viertstaerksten Helden: Niemand verliert dabei Level.
+export function levelUp(s, k) {
+  const h = s.heroes[k], l = heroLevel(s, k), c = levelCost(l); if (l >= levelCap(h) || s.credits < c.credits || s.cores < c.cores) return false;
+  if (l > h.lvl) { const d = Object.values(s.heroes).find(x => x.lvl === l); d.lvl = h.lvl; h.lvl = l; }
+  s.credits -= c.credits; s.cores -= c.cores; h.lvl++; quest(s, 'level'); return true;
+}
 export function starUp(s, k) { const h = s.heroes[k], c = STAR_COST[h.star]; if (!c || h.shards < c) return false; h.shards -= c; h.star++; return true; }
 export function toggleTeam(s, k) { const i = s.team.indexOf(k); if (i >= 0) { if (s.team.length < 2) return false; s.team.splice(i, 1); } else { if (s.team.length >= 4) return false; join(s, k); return true; } if (!s.formed) s.team = arrange(s.team); return true; }
 // Aufstellung: Platz 0 und 2 stehen hinten, 1 und 3 vorne. Bis der Spieler selbst umstellt (formed), ordnet das Spiel die Robusten nach vorn.

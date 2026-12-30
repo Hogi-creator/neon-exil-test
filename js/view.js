@@ -1,8 +1,9 @@
 // Zeichnet den Kampf auf ein Canvas und spielt die Ereignisse der Engine ab.
 import { ELEMENTS, STATUS, SPR } from './data.js'; import { sfx } from './audio.js'; import { ANIM } from './anim.js'; import { T } from './i18n.js';
 const W = 420, IDLE = 0, WIND = 1, STRIKE = 2, POWER = 3, HURT = 4, imgs = {}, white = {};
-export const NAMES = [...Object.keys(ANIM).map(k => 'anim/' + k), 'glimm', 'bg_docks', 'bg_market', 'bg_sluice', 'bg_rail', 'bg_core', 'bg_tower'];
-export const loadAll = cb => { let n = 0; return Promise.all(NAMES.map(k => new Promise(r => { const i = imgs[k] = new Image(); i.onload = i.onerror = () => { cb?.(++n / NAMES.length); r(); }; i.src = `assets/${k}.png`; }))); };
+// Laedt nur, was gebraucht wird: Figuren (anim) und Kulisse. Schon Geladenes kostet nichts, Fehlgeschlagenes wird neu versucht.
+const get = (k, tries = 2) => imgs[k] ||= new Promise(r => { const i = new Image(); i.onload = () => { imgs[k] = i; r(true); }; i.onerror = () => { imgs[k] = null; tries ? setTimeout(() => get(k, tries - 1).then(r), 500) : r(false); }; i.src = `assets/${k}.png`; });
+export const loadFor = (units, bg, cb) => { const ks = [...new Set([...units.map(k => 'anim/' + k), 'glimm', bg])]; let n = 0; return Promise.all(ks.map(async k => { const v = imgs[k] instanceof Image || await get(k); cb?.(++n / ks.length); return v; })).then(a => a.every(Boolean)); };
 function flash(k) { if (white[k]) return white[k]; const i = imgs[k], c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); return white[k] = c; }
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 

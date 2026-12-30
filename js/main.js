@@ -1,5 +1,5 @@
 import { HEROES, ELEMENTS, RARITY, STATUS, ENEMIES, CHAPTERS, GEAR_SLOTS, STAR_COST, QUESTS, RATES, SPR, INTRO, JOIN } from './data.js';
-import * as G from './state.js'; import * as Mo from './monetize.js'; import { Battle } from './battle.js'; import { BattleView, loadAll } from './view.js';
+import * as G from './state.js'; import * as Mo from './monetize.js'; import { Battle } from './battle.js'; import { BattleView, loadFor } from './view.js';
 import { T, LANGS, lang, setLang, localize, detect, num as nf } from './i18n.js'; import { icon } from './icons.js'; import { sfx, setSound } from './audio.js';
 const $ = s => document.querySelector(s);
 const fmt = n => n >= 1e6 ? T`${nf(Math.floor(n / 1e5) / 10)}M` : n >= 1e5 ? T`${Math.floor(n / 1e3)}K` : nf(Math.floor(n));
@@ -14,16 +14,17 @@ const dur = ms => { const m = Math.max(0, Math.ceil(ms / 60e3)), h = Math.floor(
 function toast(t) { const p = document.createElement('p'); p.textContent = t; $('#toast').replaceChildren(p); setTimeout(() => p.remove(), 2200); }
 const gains = r => ['credits', 'cores', 'signals', 'scrap'].filter(k => r[k]).map(k => `<span class="cost" title="${NAME[k]}">${icon(k)} +${fmt(r[k])}</span>`).join('') + (r.gear || []).map(g => `<span class="cost" style="color:${RARITY[g.rar].color}">${icon(g.slot)} ${GEAR_SLOTS[g.slot].name}</span>`).join('');
 const cost = (k, n) => `<span class="cost ${S[k] < n ? 'no' : ''}" title="${NAME[k]}">${icon(k, 20)}${fmt(n)}</span>`;
+const elTag = k => `<span class="tag" style="--el:${ELEMENTS[k].color}">${ELEMENTS[k].name}</span>`;
 const stars = n => `<span class="stars" aria-label="${T`${n} stars`}">${icon('star', 14).repeat(n)}</span>`;
 const crew = k => `--s:${SPR[k].k * SPR[k].h / 376};--ax:${-SPR[k].x / SPR[k].w * 100}%`; // Koerpermitte statt Bildmitte ausrichten
 const fig = k => { const p = SPR[k]; return `<img class="fig" alt="" src="assets/${k}.png" style="--k:${p.k};--x:${p.x};--y:${p.y};--h:${p.h}">`; };
 function heroCard(k, act = 'hero', extra = '') {
   const h = HEROES[k], own = S.heroes[k];
-  return `<button class="hero ${own ? '' : 'locked'}" data-act="${act}" data-k="${k}" style="--c1:${RARITY[h.rar].color}66;--rc:${RARITY[h.rar].color};--el:${ELEMENTS[h.el].color}">${fig(k)}<i class="el" title="${ELEMENTS[h.el].name}"></i>${extra}<span class="cap"><span>${h.name}</span><span>${own ? own.lvl : ''}</span></span></button>`;
+  return `<button class="hero ${own ? '' : 'locked'}" data-act="${act}" data-k="${k}" style="--c1:${RARITY[h.rar].color}66;--rc:${RARITY[h.rar].color};--el:${ELEMENTS[h.el].color}">${fig(k)}<i class="el" title="${ELEMENTS[h.el].name}"></i>${extra}<span class="cap"><span>${h.name}</span><span>${own ? G.heroLevel(S, k) : ''}</span></span></button>`;
 }
 
 // ---- Bildschirme ----
-const canLevel = k => { const h = S.heroes[k], c = G.levelCost(h.lvl); return h.lvl < G.levelCap(h) && S.credits >= c.credits && S.cores >= c.cores; };
+const canLevel = k => { const h = S.heroes[k], l = G.heroLevel(S, k), c = G.levelCost(l); return l < G.levelCap(h) && S.credits >= c.credits && S.cores >= c.cores; };
 const questOpen = () => G.quests(S).some(q => G.questDone(S, q) && !S.daily.claimed[q.id]);
 function chrome() {
   $('#top').innerHTML = ['credits', 'cores', 'signals', 'scrap'].map(k => `<div title="${NAME[k]}" aria-label="${NAME[k]}">${icon(k, 24)}<span class="num">${fmt(S[k])}</span></div>`).join('');
@@ -47,6 +48,7 @@ const screens = {
       <div class="path" aria-label="${T('Progress')}">${Array.from({ length: 10 }, (_, j) => `<i class="${c0 + j + 1 < S.stage ? 'done' : c0 + j + 1 === S.stage ? 'now' : ''} ${j === 9 ? 'boss' : j === 4 ? 'mini' : ''}">${j + 1}</i>`).join('')}</div>
       <div class="card story">${i.ch.story.map(t => `<p><b>${t.split(':')[0]}:</b>${t.slice(t.indexOf(':') + 1)}</p>`).join('')}</div>
       <div class="card stack" style="padding:12px"><div class="row sp"><h2>${T`Level ${i.label}`}${i.boss ? ' · Boss' : i.mini ? ' · ' + T('Mini-boss') : ''}</h2><span>${T('Power')} <b class="num" style="color:${me >= need ? '#5dffa8' : '#ff8a90'}">${fmt(me)}</b> / ${fmt(need)}</span></div>
+      <div id="rec"><p>${T('Main element')} ${elTag(i.ch.el)} <b>${T('Recommended')}</b> ${elTag(G.counter(i.ch.el))}</p><p class="dim">${T`${ELEMENTS[G.counter(i.ch.el)].name} deals 30% more damage to ${ELEMENTS[i.ch.el].name}.`}</p></div>
       <div class="team">${teamSlots()}</div><button class="btn wide" data-act="form">${icon('armor', 20)}${T('Formation')}</button><div class="amt row" style="flex-wrap:wrap"><span class="dim">${T('Reward')}</span>${gains(r)}${hero ? `<b style="color:var(--amber)">${T`${HEROES[hero].name} joins you`}</b>` : ''}</div>
       <button class="btn go big wide" data-act="fight">${icon('battle', 26)}${T('Fight')}</button></div></div>`;
   },
@@ -77,7 +79,7 @@ const screens = {
 };
 const rowTag = i => `<span class="in ${G.isFront(i) ? 'front' : ''}">${G.isFront(i) ? T('Front') : T('Back')}</span>`, ORDER = [0, 2, 1, 3]; // erst die hintere Reihe, dann die vordere
 const teamSlots = () => ORDER.map(i => S.team[i] ? heroCard(S.team[i], 'hero', rowTag(i)) : `<button class="hero empty" data-act="tab" data-k="heroes">${T('Empty slot')}</button>`).join('');
-function render() { G.rollDay(S); const sc = $('#screen').scrollTop; chrome(); $('#screen').innerHTML = screens[tab](); $('#screen').scrollTop = sc; tick(); if (sheet) sheets[sheet[0]](sheet[1]); }
+function render() { G.rollDay(S); const sc = $('#screen').scrollTop; chrome(); $('#screen').innerHTML = screens[tab](); $('#screen').scrollTop = sc; tick(); if (sheet) sheets[sheet[0]](sheet[1]); if (!busy) loadFor(...need()); }
 function tick() {
   if (!S || tab !== 'home' || !$('#afkT')) return; const p = G.afkPending(S); $('#afkT').textContent = p.full ? T('Full (12 h)') : T`${dur(p.ms)} of 12 h`; $('#afkB').style.width = p.ms / G.AFK_CAP * 100 + '%';
   $('#afkA').innerHTML = lootHtml(p); $('#afkC').disabled = p.ms < 60e3; for (const e of document.querySelectorAll('[data-until]')) { const l = S.boosts[e.dataset.until] - Date.now(); if (l <= 0) return render(); e.textContent = dur(l); }
@@ -95,10 +97,10 @@ const sheets = {
       <div><span class="tag" style="--el:${ELEMENTS[h.el].color}">${ELEMENTS[h.el].name}</span><span class="tag" style="--el:${RARITY[h.rar].color}">${RARITY[h.rar].name}</span><span class="tag" style="--el:#c9cfe6">${h.role}</span><p style="margin-top:8px">${h.bio}</p></div>`;
     const skills = `<h3>${T('Skills')}</h3>${h.skills.map((s, i) => `<div class="skill"><span class="k">${icon(ICON(s, i), 28)}</span><div><b>${s.name}</b> <span class="dim">${i === 2 ? T('100 energy') : s.cd ? T`Cooldown ${s.cd}` : T('Base')}</span><p>${s.desc}</p></div></div>`).join('')}`;
     if (!o) return open(top + `<div class="card">${Object.values(G.STORY_HEROES).includes(k) ? T('Not found yet. Available through signals or the campaign.') : T('Not found yet. Available through signals.')}</div>` + skills);
-    const c = G.levelCost(o.lvl), cap = G.levelCap(o), sc = STAR_COST[o.star], inT = S.team.includes(k);
-    open(top + `<div class="row sp"><h2>${T`Hero level ${o.lvl}`}<span class="dim"> / ${cap}</span></h2><span>${T('Power')} <b class="num">${fmt(G.heroPower(S, k))}</b></span></div>
+    const lvl = G.heroLevel(S, k), c = G.levelCost(lvl), cap = G.levelCap(o), sc = STAR_COST[o.star], inT = S.team.includes(k);
+    open(top + `<div class="row sp"><h2>${T`Hero level ${lvl}`}<span class="dim"> / ${cap}</span></h2><span>${T('Power')} <b class="num">${fmt(G.heroPower(S, k))}</b></span></div>${lvl > o.lvl ? `<p class="dim">${T('Shares the level of your fourth strongest hero. Swapping heroes costs nothing.')}</p>` : ''}
       <div class="stats">${[[T('HP'), st.hp], [T('Attack'), st.atk], [T('Defense'), st.def], [T('Speed'), st.spd]].map(([n, v]) => `<div><b class="num">${fmt(v)}</b>${n}</div>`).join('')}</div>
-      <button class="btn go wide" data-act="level" data-k="${k}" ${canLevel(k) ? '' : 'disabled'}>${o.lvl >= cap ? T('Max level: add a star first') : `${T('Level up')} ${cost('credits', c.credits)} ${cost('cores', c.cores)}`}</button>
+      <button class="btn go wide" data-act="level" data-k="${k}" ${canLevel(k) ? '' : 'disabled'}>${lvl >= cap ? T('Max level: add a star first') : `${T('Level up')} ${cost('credits', c.credits)} ${cost('cores', c.cores)}`}</button>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" data-act="star" data-k="${k}" ${sc && o.shards >= sc ? '' : 'disabled'}>${sc ? T`Star + (${o.shards}/${sc})` : T('All stars')}</button><button class="btn ${inT ? '' : 'teal'}" data-act="team" data-k="${k}">${inT ? T('Remove from team') : T('Add to team')}</button></div>
       <div class="row sp"><h3>${T('Gear')}</h3><button class="btn" data-act="auto-equip" data-k="${k}">${T('Equip best')}</button></div>
       <div class="gear">${Object.entries(GEAR_SLOTS).map(([s, d]) => { const g = S.gear.find(x => x.id === o.gear[s]); return `<button data-act="slot" data-k="${k}" data-slot="${s}" ${g ? `style="--rc:${RARITY[g.rar].color}"` : ''}>${icon(s, 30)}${g ? `<b>+${s === 'chip' ? G.gearValue(g) : T`${G.gearValue(g)}%`}</b>` : ''}<span>${d.name}</span></button>`; }).join('')}</div>` + skills, true);
@@ -175,7 +177,7 @@ const acts = {
 };
 // ---- Story ----
 // Eine Zeile je Sprecher ("Name: Text", mehrere mit Zeilenumbruch). Tippen blaettert weiter; auto = laeuft nach Lesezeit von selbst weiter.
-const faces = () => Object.fromEntries([['Glimm', 'glimm'], ...Object.keys(HEROES).map(k => [HEROES[k].name, k]), ...CHAPTERS.flatMap(c => [[c.mini.name, c.mini.key], [ENEMIES[c.boss].name, c.boss]])]);
+const faces = () => Object.fromEntries([['Glimm', 'glimm'], ...Object.keys(HEROES).map(k => [HEROES[k].name, k]), ...CHAPTERS.flatMap(c => [[ENEMIES[c.mini].name, c.mini], [ENEMIES[c.boss].name, c.boss]])]);
 function scene(lines, auto) {
   if (!S.story) return Promise.resolve(); const el = $('#scene'), all = lines.flatMap(l => l.split('\n')), face = faces(); let i = 0, timer;
   return new Promise(res => {
@@ -227,12 +229,15 @@ const weapon = () => GEAR_SLOTS.weapon.name, TOURS = {
   form: [{ at: () => '#nav [data-k=heroes]', text: () => T('Beep! The team is growing. Now it matters who stands where. Open Heroes.') },
     { at: () => '#screen [data-act=form]', text: () => T('Open the formation.') },
     { at: () => '#form', ok: 1, text: () => S.team.some(k => HEROES[k].tank) ? T('Most attacks hit the front row. Tanks can take it, so they belong there. Damage dealers and healers are safer in the back.') : T('Most attacks hit the front row. Put your toughest heroes there and keep the others in the back.') }],
+  el: [{ at: () => '#nav [data-k=battle]', text: () => T('Beep! New district, new enemies. Open Campaign.') },
+    { at: () => '#rec', ok: 1, text: () => { const e = G.stageInfo(S.stage).ch.el; return T`Most enemies here are ${ELEMENTS[e].name}. Heroes with the ${ELEMENTS[G.counter(e)].name} element hit them 30% harder.`; } },
+    { at: () => '#nav [data-k=heroes]', ok: 1, text: () => T('Swap heroes whenever you like. Those on the bench share the level of your fourth strongest hero, so you never start from scratch.') }],
   raid: [{ at: () => '#nav [data-k=raid]', text: () => T('Beep! With the boss gone, the way down is open. The Titan Raid is unlocked. Open Raid.') },
     { at: () => '#chests', ok: 1, text: () => T('You don’t have to defeat the Titan. What counts is your damage: the more you deal, the better the chest.') },
     { at: () => '[data-act=raid]', text: () => T`You get ${G.RAID_TRIES} attempts every day, fresh at midnight. Try the first one!` }],
 };
 const canUp = () => { const g = S.gear.find(x => x.id === S.heroes.vexa.gear.weapon), c = g && G.gearCost(g); return g && g.lvl < G.GEAR_MAX && S.credits >= c.credits && S.scrap >= c.scrap; };
-const tourDue = () => TOURS[S.guide] ? S.guide : S.guide !== 3 ? 0 : !S.seen.raid && G.raidLeft(S) > 0 ? 'raid' : !S.seen.slots ? 'slots' : !S.seen.up && S.stage > 3 && canUp() ? 'up' : !S.seen.form && S.stage > 5 && S.team.length > 2 ? 'form' : 0;
+const tourDue = () => TOURS[S.guide] ? S.guide : S.guide !== 3 ? 0 : !S.seen.raid && G.raidLeft(S) > 0 ? 'raid' : !S.seen.slots ? 'slots' : !S.seen.up && S.stage > 3 && canUp() ? 'up' : !S.seen.form && S.stage > 5 && S.team.length > 2 ? 'form' : !S.seen.el && S.stage > 10 && Object.keys(S.heroes).length > 4 ? 'el' : 0;
 function startTour() { const id = tourDue(); if (busy || tour || !id) return; tour = { id, steps: [...TOURS[id], ...(id === 1 ? TOURS[2] : []), ...(id === 1 || id === 2 ? SLOTS : [])] }; tab = 'home'; close(); render(); showTour(); requestAnimationFrame(follow); }
 function endTour() { const main = tour.id === 1 || tour.id === 2; if (main) { S.guide = 3; S.seen.slots = 1; } else S.seen[tour.id] = 1; const go = !busy && tour.id !== 'raid'; tour = null; save(); $('#tip').hidden = $('#spot').hidden = true; if (go) { tab = 'home'; close(); render(); } }
 function nextStep() { tour.steps.shift(); tour.steps.length ? showTour() : endTour(); }
@@ -262,7 +267,10 @@ const LESSONS = {
 };
 // Im ersten Raid erklaert Glimm einmal das Zuglimit
 const RAID_LESSON = [{ only: 'ok', when: () => true, mark: '.bt .info', text: () => T`The Titan is huge, but you have ${G.RAID_LIMIT} of its turns. The number up here shows your damage. Hit it with everything!` }];
+// Was der naechste Kampf an Bildern braucht: [Figuren, Kulisse]
+const need = (raid, n = S.stage) => [[...S.team, 'vexa', ...(raid ? G.raidBoss(S) : G.stageWaves(n)).flat().map(f => f.key)], raid ? 'bg_core' : G.stageInfo(n).ch.bg];
 async function battle(mode, train = 0) {
+  if (busy) return; busy = true; const slow = setTimeout(() => toast(T('Connecting to the net')), 400), ready = await loadFor(...need(mode === 'raid', train || S.stage)); clearTimeout(slow); if (!ready) { busy = false; return toast(T('No connection. Please try again.')); } busy = false;
   if (busy) return; busy = true; close(); G.rollDay(S); const raid = mode === 'raid', info = G.stageInfo(train || S.stage), waves = raid ? G.raidBoss(S) : G.stageWaves(info.n), hp0 = waves[0][0].hp;
   if (raid) { S.daily.raid++; G.quest(S, 'raid'); save(); }
   const lesson = train || (!raid && !S.seen['tut' + info.n] && LESSONS[info.n] && S.team.includes('vexa') ? info.n : 0), auto = u => S.auto && !steps[0]?.when(u); let steps = [...(raid && !S.seen.raidFight ? RAID_LESSON : LESSONS[lesson] || [])];
@@ -299,7 +307,7 @@ async function battle(mode, train = 0) {
   while (!B.result && !quit) {
     const n = B.next(), u = n.actor; V.active = u.id; if (n.events.length) { V.effects(n.events); await V.wait(380); } if (B.result) break;
     if (!n.skip) { let c; if (u.side) c = B.choose(u); else { hud(u, 0, false); c = auto(u) ? B.choose(u) : await ask(u); if (quit) break; hud(u, c[0], false); } const ev = B.act(u, ...c); await V.play(u, c[0], ev); }
-    V.active = null; head(); if ([...V.v.values()].some(v => v.u.side && !B.units.includes(v.u)) && !B.result) { await V.wait(380); V.sync(); V.banner = { text: B.wave + 1 === waves.length && info.boss && !raid ? T('Warning: Boss') : info.mini && !raid ? T`Mini-boss: ${info.ch.mini.name}` : T`Wave ${B.wave + 1}`, l: 1.4, side: 1, color: '#ff4a5a' }; await V.enter(); } await V.wait(70);
+    V.active = null; head(); if ([...V.v.values()].some(v => v.u.side && !B.units.includes(v.u)) && !B.result) { await V.wait(380); V.sync(); V.banner = { text: B.wave + 1 === waves.length && info.boss && !raid ? T('Warning: Boss') : info.mini && !raid ? T`Mini-boss: ${ENEMIES[info.ch.mini].name}` : T`Wave ${B.wave + 1}`, l: 1.4, side: 1, color: '#ff4a5a' }; await V.enter(); } await V.wait(70);
   }
   $('#coach').hidden = true; removeEventListener('keydown', keys); const won = B.result === 'win' && !quit; await V.wait(500); let r, t, sub = '', next = '';
   if (raid) { const f = B.result === 'win' ? 1 : B.damageDone / hp0; r = G.raidReward(S, f); r.tier ? sfx.win() : sfx.lose(); t = T`${Math.floor(f * 100)}%`; sub = r.tier ? T`Chest ${r.tier} reached` : T('Below 10% damage: no chest yet.'); }
@@ -330,7 +338,7 @@ native?.addListener('backButton', goBack); native?.addListener('pause', save);
 S = G.normalize(load()); S.lang ||= detect(); setLang(S.lang); setSound(S.sound);
 function labels() { $('#nav').setAttribute('aria-label', T('Main menu')); $('#battle').setAttribute('aria-label', T('Battle')); }
 labels(); $('#boot').textContent = T('Connecting to the net');
-await Promise.all([loadAll(p => { const l = $('#load'); if (l) l.textContent = T`${Math.round(p * 100)}%`; }), document.fonts?.load('20px "Jersey 10"').catch(() => {})]);
+await Promise.all([loadFor(...need(), p => { const l = $('#load'); if (l) l.textContent = T`${Math.round(p * 100)}%`; }), document.fonts?.load('20px "Jersey 10"').catch(() => {})]);
 render(); save(); for (const k in HEROES) new Image().src = `assets/${k}.png`; // Menuebilder vorwaermen
 if (!S.guide && S.stage > 2) { G.welcome(S, 1); save(); } // Spielstaende von vor der Menuefuehrung
 if (!S.seen.intro) intro(); else startTour(); setInterval(tick, 1000); setInterval(() => { const d = S.daily.day; if (G.rollDay(S).day !== d && !busy) render(); }, 30e3);
