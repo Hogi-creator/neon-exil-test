@@ -1,0 +1,151 @@
+// Spielstand, Fortschritt, Wirtschaft. Ohne DOM.
+import { HEROES, ENEMIES, CHAPTERS, GEAR_SLOTS, RATES, STAR_COST, QUESTS } from './data.js';
+import { T } from './i18n.js'; import { AD_PLACEMENTS } from './monetize.js';
+export const KEY = 'neon-exil-save', AFK_CAP = 12 * 3600e3, RAID_TRIES = 3, RAID_LIMIT = 14, GEAR_MAX = 10, BAG_MAX = 80;
+const H = 3600e3;
+export const day = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(); };
+export function fresh(now = Date.now()) {
+  return { v: 1, credits: 600, cores: 120, scrap: 20, signals: 0, stage: 1, afk: now, heroes: { vexa: H0(), orin: H0() }, team: ['vexa', 'orin'], gear: [], gid: 0,
+    boosts: { power: 0, loot: 0 }, pity: { e: 0, l: 0 }, daily: null, auto: false, speed: 1, sound: true, seen: {}, guide: 0 };
+}
+const H0 = () => ({ lvl: 1, star: 1, shards: 0, gear: {} });
+export function normalize(s, now = Date.now()) {
+  const f = fresh(now); s = { ...f, ...s, boosts: { ...f.boosts, ...s.boosts }, pity: { ...f.pity, ...s.pity } };
+  if (s.afk > now) s.afk = now; // Uhr zurueckgestellt
+  rollDay(s, now); return s;
+}
+export function rollDay(s, now = Date.now()) { if (s.daily?.day !== day(now)) s.daily = { day: day(now), raid: 0, extraRaid: 0, ads: {}, q: {}, claimed: {} }; return s.daily; }
+
+// Regel: Boosts gelten nur fuer den eigenen Fortschritt. Kaempfe gegen andere Spieler (Arena) nehmen immer arenaUnits().
+export const arenaUnits = s => allyUnits(s, Date.now(), false);
+export const boosted = (s, k, now = Date.now()) => s.boosts[k] > now;
+export const addBoost = (s, [k, ms], now = Date.now()) => { s.boosts[k] = Math.max(now, s.boosts[k]) + ms; };
+export const levelCap = h => 20 + h.star * 20;
+export const gearValue = g => g.slot === 'chip' ? Math.round(2 + g.rar * 3 + g.lvl * (.4 + g.rar * .3)) : Math.round((5 + g.rar * 6) * (1 + g.lvl * .15));
+export function heroStats(s, key, now = Date.now(), withBoost = true) {
+  const b = HEROES[key], h = s.heroes[key] || H0(), m = (1 + .085 * (h.lvl - 1)) * (1 + .16 * (h.star - 1)) * (withBoost && boosted(s, 'power', now) ? 2 : 1);
+  const g = { atk: 0, hp: 0, def: 0, spd: 0 };
+  for (const slot in GEAR_SLOTS) { const it = s.gear.find(x => x.id === h.gear[slot]); if (it) g[GEAR_SLOTS[slot].stat] += gearValue(it); }
+  return { hp: Math.round(b.hp * m * (1 + g.hp / 100)), atk: Math.round(b.atk * m * (1 + g.atk / 100)), def: Math.round(b.def * m * (1 + g.def / 100)), spd: b.spd + g.spd, crit: b.crit || .12 };
+}
+export const power = x => Math.round((x.hp * .3 + x.atk * 3 + x.def * 2) * x.spd / 100 / 5);
+export const heroPower = (s, k, now) => power(heroStats(s, k, now));
+export const teamPower = (s, now) => s.team.reduce((a, k) => a + heroPower(s, k, now), 0);
+export const allyUnits = (s, now, withBoost = true) => s.team.map(k => ({ key: k, ...HEROES[k], ...heroStats(s, k, now, withBoost) }));
+
+// ---- Kampagne: 10 Level je Kapitel, danach endlos ----
+export function stageInfo(n) {
+  const c = Math.floor((n - 1) / 10), i = (n - 1) % 10 + 1, ch = CHAPTERS[c % CHAPTERS.length], deep = c >= CHAPTERS.length;
+  return { n, chapter: c + 1, i, ch, boss: i === 10, label: `${c + 1}-${i}`, name: deep ? T`Deep Net: ${ch.name}` : ch.name };
+}
+const foeMult = n => (.42 + .15 * n) * Math.pow(1.016, Math.max(0, n - 10));
+function foe(key, n, k = 1) { const e = ENEMIES[key], m = foeMult(n) * k; return { key, ...e, hp: e.hp * m, atk: e.atk * m, def: e.def * m }; }
+export function stageWaves(n) {
+  const { ch, boss, i } = stageInfo(n), p = j => ch.foes[(n * 7 + j * 5 + (j * n) % 3) % ch.foes.length];
+  if (boss) return [[p(0), p(1), p(2)].map(k => foe(k, n, .9)), [foe(ch.boss, n), foe(p(3), n, .8)]];
+  const c = n < 3 ? [1, 2] : n < 6 ? [2, 2] : i < 6 ? [2, 3] : n < 20 ? [3, 3] : [3, 4];
+  return c.map((cnt, w) => Array.from({ length: cnt }, (_, j) => foe(p(j + w * 3), n)));
+}
+// Uebungskampf mit festem Startteam: unabhaengig vom Spielstand, ohne Belohnung
+export const trainUnits = () => { const s = { heroes: { vexa: H0(), orin: H0() }, team: ['vexa', 'orin'], gear: [], boosts: { power: 0 } }; return allyUnits(s); };
+export const stagePower = n => { const w = stageWaves(n); return Math.round(Math.max(...w.map(x => x.reduce((a, f) => a + power({ ...f }), 0)))); };
+export function stageReward(n) { const b = n % 10 === 0; return { credits: Math.round((150 + 26 * n) * (b ? 3 : 1)), cores: Math.round((26 + 5 * n) * (b ? 3 : 1)), signals: b ? 5 : n % 2 ? 0 : 1 }; }
+export const STORY_HEROES = { 2: 'lumen', 5: 'brakk', 12: 'mirra', 25: 'echo' };
+export function winStage(s, rand = Math.random) {
+  const n = s.stage, r = stageReward(n), out = { ...r, gear: [], hero: null };
+  give(s, r); if (n % 3 === 0 || n % 10 === 0) out.gear.push(dropGear(s, n, rand, n % 10 === 0 ? 1 : 0));
+  if (STORY_HEROES[n]) { out.hero = STORY_HEROES[n]; if (!s.heroes[out.hero]) { s.heroes[out.hero] = H0(); if (s.team.length < 4) s.team.push(out.hero); } else s.heroes[out.hero].shards += 20; }
+  if (n === 2 && !s.guide) { out.signals += 5; out.gear.push(welcome(s, 5)); }
+  s.stage++; quest(s, 'win'); return out;
+}
+// Willkommenspaket fuer die Menuefuehrung. guide: 0 = noch nicht, 1 = Funk erklaeren, 2 = Ausruestung erklaeren, 3 = fertig.
+// Die Waffe ist immer besser als die getragene, damit das gefuehrte Anlegen nie schadet.
+export function welcome(s, chips) {
+  const cur = s.gear.find(g => g.id === s.heroes.vexa.gear.weapon), g = { id: ++s.gid, slot: 'weapon', rar: Math.max(1, cur?.rar || 0), lvl: cur ? Math.min(GEAR_MAX, cur.lvl + 1) : 0 };
+  s.gear.push(g); s.signals += chips; s.guide = 1; s.gift = g.id; return g;
+}
+export const give = (s, r) => { for (const k of ['credits', 'cores', 'signals', 'scrap']) s[k] += r[k] || 0; };
+
+// ---- AFK ----
+export const afkRate = s => ({ credits: 420 * (1 + s.stage * .16), cores: 72 * (1 + s.stage * .16), signals: .5, scrap: 4 + s.stage * .15 }); // je Stunde
+export function afkPending(s, now = Date.now()) {
+  const ms = Math.max(0, Math.min(AFK_CAP, now - s.afk)); return { ms, full: ms >= AFK_CAP, ...lootFor(s, ms, now - ms, now) };
+}
+function lootFor(s, ms, from, to) {
+  // Beute-Boost zaehlt nur fuer die Zeit, in der er lief (Dauer vor Ablauf)
+  const b = s.boosts.loot, start = s.lootFrom || 0, over = Math.max(0, Math.min(to, b) - Math.max(from, start)), h = (ms + Math.min(ms, over)) / H, r = afkRate(s);
+  return { credits: Math.floor(r.credits * h), cores: Math.floor(r.cores * h), scrap: Math.floor(r.scrap * h), signals: Math.floor(r.signals * h), hours: h };
+}
+export function startLoot(s, ms, now = Date.now()) { if (!boosted(s, 'loot', now)) s.lootFrom = now; addBoost(s, ['loot', ms], now); }
+export function collectAfk(s, now = Date.now(), rand = Math.random) {
+  const p = afkPending(s, now); if (p.ms < 60e3) return null;
+  give(s, p); p.gear = []; for (let h = p.hours; h > 0; h -= 2) if (rand() < Math.min(1, h / 2) * .8) p.gear.push(dropGear(s, s.stage, rand));
+  // Restzeit bis zum naechsten Funkchip nicht verfallen lassen
+  s.afk = now; s.carry = (s.carry || 0) + afkRate(s).signals * p.hours - p.signals; const extra = Math.floor(s.carry); s.carry -= extra; s.signals += extra; p.signals += extra;
+  quest(s, 'afk'); return p;
+}
+export function warp(s, rand = Math.random, now = Date.now()) {
+  const h = boosted(s, 'loot', now) ? 4 : 2, r = afkRate(s), p = { credits: Math.floor(r.credits * h), cores: Math.floor(r.cores * h), scrap: Math.floor(r.scrap * h), signals: Math.floor(r.signals * h), gear: [dropGear(s, s.stage, rand)] };
+  give(s, p); return p;
+}
+
+// ---- Helden ----
+export const levelCost = l => ({ credits: Math.round(55 * Math.pow(l, 1.32)), cores: Math.round(10 * Math.pow(l, 1.3)) });
+export function levelUp(s, k) { const h = s.heroes[k], c = levelCost(h.lvl); if (h.lvl >= levelCap(h) || s.credits < c.credits || s.cores < c.cores) return false; s.credits -= c.credits; s.cores -= c.cores; h.lvl++; quest(s, 'level'); return true; }
+export function starUp(s, k) { const h = s.heroes[k], c = STAR_COST[h.star]; if (!c || h.shards < c) return false; h.shards -= c; h.star++; return true; }
+export function toggleTeam(s, k) { const i = s.team.indexOf(k); if (i >= 0) { if (s.team.length < 2) return false; s.team.splice(i, 1); } else { if (s.team.length >= 4) return false; s.team.push(k); } return true; }
+
+// ---- Funk (nur erspielbare Funkchips, kein Kauf) ----
+// sure = gefuehrter erster Funk: Seltenheit wird normal gewuerfelt, aber es kommt ein Held, der noch fehlt
+export function recruit(s, n, rand = Math.random, sure = false) {
+  if (s.signals < n) return null; s.signals -= n; const out = [];
+  for (let i = 0; i < n; i++) {
+    s.pity.e++; s.pity.l++; const r = rand(); let rar = r < RATES[3] ? 3 : r < RATES[3] + RATES[2] ? 2 : 1;
+    if (s.pity.l >= 50) rar = 3; else if (s.pity.e >= 10 && rar < 2) rar = 2;
+    if (rar >= 2) s.pity.e = 0; if (rar === 3) s.pity.l = 0;
+    const all = Object.keys(HEROES).filter(k => HEROES[k].rar === rar), miss = sure ? Object.keys(HEROES).filter(k => !s.heroes[k]) : [], same = miss.filter(k => HEROES[k].rar === rar), pool = same.length ? same : miss.length ? miss : all, key = pool[Math.floor(rand() * pool.length)], isNew = !s.heroes[key];
+    if (isNew) { s.heroes[key] = H0(); if (s.team.length < 4) s.team.push(key); } else s.heroes[key].shards += 20;
+    out.push({ key, rar: HEROES[key].rar, isNew });
+  }
+  quest(s, 'recruit', n); return out;
+}
+
+// ---- Ausruestung ----
+export function dropGear(s, n, rand = Math.random, min = 0) {
+  const r = rand(), l = Math.min(.12, .01 + n * .002), rar = Math.max(min, r < l ? 3 : r < l * 4 + .04 ? 2 : r < .42 ? 1 : 0), slots = Object.keys(GEAR_SLOTS);
+  const g = { id: ++s.gid, slot: slots[Math.floor(rand() * 4)], rar, lvl: 0 }; s.gear.push(g);
+  if (s.gear.length > BAG_MAX) { const used = usedGear(s), w = s.gear.filter(x => !used.has(x.id) && x !== g).sort((a, b) => gearValue(a) - gearValue(b))[0]; if (w) salvage(s, w.id); }
+  return g;
+}
+export const usedGear = s => new Map(Object.entries(s.heroes).flatMap(([k, h]) => Object.values(h.gear).filter(Boolean).map(id => [id, k])));
+export function equip(s, k, id) { const g = s.gear.find(x => x.id === id), o = usedGear(s).get(id); if (o) delete s.heroes[o].gear[g.slot]; s.heroes[k].gear[g.slot] = id; }
+export function autoEquip(s, k) {
+  const used = usedGear(s); let ch = 0;
+  for (const slot in GEAR_SLOTS) { const best = s.gear.filter(g => g.slot === slot && (!used.has(g.id) || used.get(g.id) === k)).sort((a, b) => gearValue(b) - gearValue(a))[0]; if (best && s.heroes[k].gear[slot] !== best.id) { s.heroes[k].gear[slot] = best.id; ch++; } }
+  return ch;
+}
+export const gearCost = g => ({ credits: Math.round(140 * (g.rar + 1) * Math.pow(g.lvl + 1, 1.3)), scrap: (g.rar + 1) * (g.lvl + 1) });
+export function upgradeGear(s, id) { const g = s.gear.find(x => x.id === id), c = gearCost(g); if (g.lvl >= GEAR_MAX || s.credits < c.credits || s.scrap < c.scrap) return false; s.credits -= c.credits; s.scrap -= c.scrap; g.lvl++; return true; }
+export const salvageValue = g => [3, 8, 20, 50][g.rar] + g.lvl * (g.rar + 1) * 2;
+export function salvage(s, id) { const i = s.gear.findIndex(x => x.id === id); if (i < 0 || usedGear(s).has(id)) return 0; const v = salvageValue(s.gear[i]); s.gear.splice(i, 1); s.scrap += v; return v; }
+export function salvageJunk(s) { const u = usedGear(s); return s.gear.filter(g => g.rar < 2 && !u.has(g.id)).map(g => salvage(s, g.id)).reduce((a, b) => a + b, 0); }
+
+// ---- Titan-Raid ----
+export const RAID_STAGE = 10, raidOpen = s => s.stage > RAID_STAGE; // frei nach Sieg in Level 1-10
+export const RAID_TIERS = [.1, .25, .5, .75, 1];
+export function raidBoss(s) { const n = Math.max(6, s.stage), b = foe('boss_titan', n, 1); return [[{ ...b, hp: b.hp * 2.6 }]]; }
+export const raidLeft = s => !raidOpen(s) ? 0 : RAID_TRIES + s.daily.extraRaid - s.daily.raid;
+export function raidReward(s, frac, rand = Math.random) {
+  const tier = RAID_TIERS.filter(t => frac >= t - 1e-9).length, n = Math.max(6, s.stage);
+  const r = { tier, credits: Math.round((100 + 45 * n) * tier), scrap: 6 * tier, signals: tier >= 5 ? 3 : tier >= 3 ? 2 : tier ? 1 : 0, gear: [] };
+  give(s, r); if (tier >= 2) r.gear.push(dropGear(s, n + tier * 5, rand, tier >= 4 ? 1 : 0)); return r;
+}
+
+// ---- Tagesziele und Werbung ----
+export function quest(s, id, n = 1) { rollDay(s); s.daily.q[id] = (s.daily.q[id] || 0) + n; }
+// Das Raid-Ziel erscheint erst, wenn der Raid frei ist
+export const quests = s => QUESTS.filter(q => q.id !== 'raid' || raidOpen(s));
+export const questDone = (s, q) => (s.daily.q[q.id] || 0) >= q.need;
+export function claimQuest(s, id) { const q = QUESTS.find(x => x.id === id); if (s.daily.claimed[id] || !questDone(s, q)) return null; s.daily.claimed[id] = 1; const r = { credits: 200 + 40 * s.stage, signals: 1 }; give(s, r); return r; }
+export const adsLeft = (s, p) => AD_PLACEMENTS[p].daily - (s.daily.ads[p] || 0);
+export const useAd = (s, p) => { s.daily.ads[p] = (s.daily.ads[p] || 0) + 1; };

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Neon-Exil</title>
+<meta name="claude:search" content="Neon-Exil ist ein Idle-RPG im Cyberpunk-Pixel-Art-Stil. Man stellt ein Team aus bis zu vier Helden auf, kämpft rundenbasiert mit Tempo-Leiste und Fähigkeiten, sammelt AFK-Beute, wertet Helden und Ausrüstung auf und tritt gegen Raid-Bosse an. Hochformat für Handy und Browser. Verwandt mit Autobattler, Gacha-RPG, Idle Game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101226">
+<meta name="robots" content="noindex">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Neon-Exil">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header id="top"></header>
+  <main id="screen"><p class="boot"><span id="boot">Connecting to the net</span> <b id="load">0 %</b></p></main>
+  <nav id="nav" aria-label="Main menu"></nav>
+  <section id="battle" hidden aria-label="Battle"></section>
+  <div id="modal" hidden></div>
+  <div id="spot" hidden></div>
+  <div id="tip" class="coach" hidden></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
