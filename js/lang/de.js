@@ -341,4 +341,6 @@ export default {
   "Each of them: {0}%": "Jeder davon: {0} %",
   'Firewall': 'Firewall', 'Admiral Vega': 'Admiral Vega', 'LEVIATHAN': 'LEVIATHAN', 'HELIOS': 'HELIOS',
   'In arrow direction +30% damage, against it −20%. Tap an element or a role to filter.': 'In Pfeilrichtung +30 % Schaden, dagegen −20 %. Element oder Rolle antippen zum Filtern.', 'Can be improved': 'Verbesserbar',
+  // 0.7.2
+  '{0}% done': '{0} % geschafft', 'Partial loot, {0} of {1} left today.': 'Teilbeute, heute noch {0} von {1}.', 'Partial loot is used up for today.': 'Die Teilbeute für heute ist aufgebraucht.',
 };

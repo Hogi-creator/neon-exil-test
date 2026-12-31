@@ -14,6 +14,11 @@ export class Battle {
   }
   make(u, side, slot) { return { ...u, id: ++this.uid, side, slot, max: Math.round(u.hp), hp: Math.round(u.hp), tm: this.rand() * 200, energy: side ? 0 : 30, front: slot % 2 === 1, cds: u.skills.map(() => 0), st: [], alive: true }; }
   side(s) { return this.units.filter(u => u.side === s && u.alive); }
+  // Anteil der Gegner-LP aller Wellen, der schon weg ist (0..1). Heilung der Gegner zaehlt zurueck.
+  progress() {
+    const all = this.waves.flat().reduce((a, w) => a + w.hp, 0), rest = this.side(1).reduce((a, u) => a + u.hp, 0) + this.waves.slice(this.wave + 1).flat().reduce((a, w) => a + w.hp, 0);
+    return Math.max(0, Math.min(1, 1 - rest / all));
+  }
   get(id) { return this.units.find(u => u.id === id); }
   has(u, t) { return u.st.find(s => s.type === t); }
   stat(u, k) { const up = this.has(u, k + 'Up'), dn = this.has(u, k + 'Down'); const p = k === 'spd' ? .25 : k === 'def' ? .5 : .35; return u[k] * (1 + (up ? p : 0) - (dn ? p : 0)); }

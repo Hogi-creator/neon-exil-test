@@ -1,7 +1,7 @@
 // Spielstand, Fortschritt, Wirtschaft. Ohne DOM.
 import { ELEMENTS, HEROES, ENEMIES, CHAPTERS, GEAR_SLOTS, RATES, STAR_COST, QUESTS, WEEKLY, ACHIEVEMENTS } from './data.js';
 import { T } from './i18n.js'; import { AD_PLACEMENTS } from './monetize.js';
-export const KEY = 'neon-exil-save', AFK_CAP = 12 * 3600e3, RAID_TRIES = 3, RAID_LIMIT = 14, GEAR_MAX = 10, BAG_MAX = 80, FUSE = 5, VERSION = '0.7.1';
+export const KEY = 'neon-exil-save', AFK_CAP = 12 * 3600e3, RAID_TRIES = 3, RAID_LIMIT = 14, GEAR_MAX = 10, BAG_MAX = 80, FUSE = 5, VERSION = '0.7.2';
 const H = 3600e3;
 export const day = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(); };
 export function fresh(now = Date.now()) {
@@ -75,6 +75,14 @@ export function winStage(s, rand = Math.random) {
   if (STORY_HEROES[n]) { out.hero = STORY_HEROES[n]; if (!s.heroes[out.hero]) { out.isNew = true; s.heroes[out.hero] = H0(); join(s, out.hero); } else s.heroes[out.hero].shards += 20; }
   if (n === 2 && !s.guide) { out.signals += 5; out.gear.push(...welcome(s, 5)); }
   s.stage++; quest(s, 'win'); return out;
+}
+// Trostbeute nach einer Niederlage: bis zur Haelfte der Credits und Datenkerne, je nach Schaden. Das Tageslimit verhindert, dass
+// absichtliches Verlieren mehr bringt als AFK-Beute. Keine Funkchips, keine Ausruestung.
+export const LOSS_TRIES = 10, LOSS_SHARE = .5;
+export const lossLeft = s => Math.max(0, LOSS_TRIES - (s.daily.lost || 0));
+export function loseStage(s, part) {
+  rollDay(s); const r = stageReward(s.stage), k = LOSS_SHARE * Math.max(0, Math.min(1, part)), out = { credits: Math.floor(r.credits * k), cores: Math.floor(r.cores * k) };
+  if (!lossLeft(s) || !out.credits) return {}; s.daily.lost = (s.daily.lost || 0) + 1; give(s, out); return out;
 }
 // Willkommenspaket fuer die Menuefuehrung. guide: 0 = noch nicht, 1 = Funk erklaeren, 2 = Ausruestung erklaeren, 3 = fertig.
 // Die Waffe ist immer besser als die getragene, damit das gefuehrte Anlegen nie schadet.
