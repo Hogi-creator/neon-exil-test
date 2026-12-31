@@ -1,5 +1,5 @@
 // Zeichnet den Kampf auf ein Canvas und spielt die Ereignisse der Engine ab.
-import { ELEMENTS, STATUS, SPR } from './data.js'; import { sfx } from './audio.js'; import { ANIM } from './anim.js'; import { T } from './i18n.js';
+import { ELEMENTS, STATUS, SPR } from './data.js'; import { elemMod } from './battle.js'; import { sfx } from './audio.js'; import { ANIM } from './anim.js'; import { T } from './i18n.js';
 const W = 420, IDLE = 0, WIND = 1, STRIKE = 2, POWER = 3, HURT = 4, imgs = {}, white = {};
 // Laedt nur, was gebraucht wird: Figuren (anim) und Kulisse. Schon Geladenes kostet nichts, Fehlgeschlagenes wird neu versucht.
 const get = (k, tries = 2) => imgs[k] ||= new Promise(r => { const i = new Image(); i.onload = () => { imgs[k] = i; r(true); }; i.onerror = () => { imgs[k] = null; tries ? setTimeout(() => get(k, tries - 1).then(r), 500) : r(false); }; i.src = `assets/${k}.png`; });
@@ -77,7 +77,7 @@ export class BattleView {
   ghost(v, c) { if (!still) this.fx.push({ k: 'ghost', v, x: v.x + v.ox, y: v.y + v.oy, p: v.pose, c, l: .6, d: .05 }); }
   hit(e, col) {
     const v = this.v.get(e.id); if (!v) return; v.hp = e.hp; v.flash = 1; this.pose(v, HURT); clearTimeout(v.back); v.back = setTimeout(() => { if (!v.dying) this.pose(v, IDLE); }, 340 / this.speed); v.kick = v.u.boss ? 3 : e.crit ? 14 : 8; this.shake = still ? 0 : e.crit ? 7 : 3; e.crit ? sfx.crit() : sfx.hit(); this.burst(...this.mid(v), col, e.crit ? 18 : 9);
-    this.say(e.id, e.val || !e.absorbed ? String(e.val) : T('Blocked'), e.dot ? e.color || '#ff7a30' : e.em > 1 ? '#ffe060' : e.em < 1 ? '#a8b0c0' : '#ffffff', e.crit); if (e.dead) { v.dying = 1; v.pose = ANIM[v.u.key].f[HURT] ? HURT : IDLE; this.burst(...this.mid(v), '#ffffff', 22, 5); }
+    this.say(e.id, e.val || !e.absorbed ? String(e.val) : T('Blocked'), e.dot ? e.color || '#ff7a30' : e.em > 1 ? '#ffe060' : e.em < 1 ? '#a8b0c0' : '#ffffff', e.crit); if (!e.dot && e.val && e.em !== 1) this.txt.at(-1).em = e.em; if (e.dead) { v.dying = 1; v.pose = ANIM[v.u.key].f[HURT] ? HURT : IDLE; this.burst(...this.mid(v), '#ffffff', 22, 5); }
   }
   effects(ev) {
     let healed = 0; const off = {};
@@ -112,13 +112,15 @@ export class BattleView {
     } x.globalAlpha = 1;
     if (sky && !sky.path) this.weather(x, sky, dt);
     x.textAlign = 'center'; this.txt = this.txt.filter(p => (p.l -= .018 * dt) > 0);
-    for (const p of this.txt) { p.y -= .7 * dt; x.globalAlpha = Math.min(1, p.l * 2.5); this.text(p.text, Math.max(44, Math.min(W - 44, p.x)), p.y, p.big ? 27 : /^\+?\d/.test(p.text) ? 20 : 14, p.color); } x.globalAlpha = 1;
+    for (const p of this.txt) { p.y -= .7 * dt; x.globalAlpha = Math.min(1, p.l * 2.5); const X = Math.max(44, Math.min(W - 44, p.x)), z = p.big ? 27 : /^\+?\d/.test(p.text) ? 20 : 14; this.text(p.text, X, p.y, z, p.color); if (p.em) this.mark(x, X - x.measureText(p.text).width / 2 - 10, p.y - z * .38, p.em > 1); } x.globalAlpha = 1;
     if (this.banner && (this.banner.l -= .016 * dt) > 0) { const n = this.banner, a = Math.min(1, n.l * 3); x.globalAlpha = a; x.fillStyle = 'rgba(10,11,20,.8)'; x.fillRect(0, this.top, W, 30); x.fillStyle = n.color; x.fillRect(0, this.top, W, 2); x.fillRect(0, this.top + 28, W, 2); this.text(n.text, W / 2, this.top + 21, 19, '#fff'); x.globalAlpha = 1; }
     requestAnimationFrame(this.loop);
   }
   weather(x, k, dt) {
     if (still) return; x.fillStyle = k.f; for (const r of this.rain) { r[1] += .02 * r[2] * k.v * dt; r[0] += .008 * r[2] * k.wind * dt; if (r[1] > 1 || r[1] < 0) { r[1] = r[1] < 0 ? 1 : 0; r[0] = Math.random(); } if (r[0] < 0) r[0] = 1; const s = k.dot ? r[2] : 1; x.fillRect(r[0] * W | 0, r[1] * this.H | 0, k.w * s, k.h * r[2]); }
   }
+  // Elementvorteil: gruener Pfeil hoch, Nachteil: roter Pfeil runter
+  mark(x, X, Y, up) { for (const [o, c] of [[2, '#0a0b12'], [0, up ? '#5dffa8' : '#ff6a6a']]) { x.fillStyle = c; for (let k = 0; k < 4; k++) x.fillRect(X - 2 - k * 2 - o, Y + (up ? k * 2 - 6 : 4 - k * 2) - o, 4 + k * 4 + o * 2, 2 + o * 2); x.fillRect(X - 2 - o, Y + (up ? 2 : -6) - o, 4 + o * 2, 4 + o * 2); } }
   text(s, X, Y, size, c) { const x = this.x; x.font = `${size * 1.25 | 0}px "Jersey 10", monospace`; x.lineWidth = 4; x.lineJoin = 'round'; x.strokeStyle = '#0a0b12'; x.strokeText(s, X, Y); x.fillStyle = c; x.fillText(s, X, Y); }
   sprite(x, v, X, Y, p, white, sy = 1) {
     const { u } = v, A = ANIM[u.key], f = A.f[p] || A.f[0], s = this.scale(v), k = 'anim/' + u.key;
@@ -133,7 +135,8 @@ export class BattleView {
     this.sprite(x, v, X, Y - fly, p, 0, 1 + br); if (v.flash > .3) { x.globalAlpha = v.alpha * (u.boss || still ? .2 : .32); this.sprite(x, v, X, Y - fly, p, 1, 1 + br); x.globalAlpha = v.alpha; } v.flash -= .11 * dt;
     if (u.key === 'vexa' && live) { const [dx, dy] = this.drone(v), g = imgs.glimm, q = v.h / 390; x.drawImage(g, dx + v.off - 12, dy - 14, g.width * q * 1.15, g.height * q * 1.15); }
     if (live && this.coach && this.focusTarget === u.id) { x.strokeStyle = '#ffe060'; x.lineWidth = 3; const q = still ? 6 : 6 + Math.sin(t * 6) * 4; x.strokeRect(X - w / 2 - q, Y - fly - h - q, w + q * 2, h + q * 2); }
-    if (live && this.targets.includes(u.id)) { const yy = Y - fly - h - 34 + (still ? 0 : Math.sin(t * 7) * 3), c = this.focusTarget === u.id ? '#ffe060' : '#ff4a5a'; x.fillStyle = c; for (let k = 0; k < 6; k++) x.fillRect(X - 12 + k * 2, yy + k * 2, 24 - k * 4, 2); }
+    if (live && this.targets.includes(u.id)) { const yy = Y - fly - h - 34 + (still ? 0 : Math.sin(t * 7) * 3), c = this.focusTarget === u.id ? '#ffe060' : '#ff4a5a'; x.fillStyle = c; for (let k = 0; k < 6; k++) x.fillRect(X - 12 + k * 2, yy + k * 2, 24 - k * 4, 2);
+      const a = u.side && this.b.get(this.active), em = a ? elemMod(a.el, u.el) : 1; if (em !== 1) { x.textAlign = 'center'; this.text(em > 1 ? '+30%' : '-20%', X, yy - 5, 15, em > 1 ? '#5dffa8' : '#ff8a90'); } }
     if (live) this.bars(x, u, v, X, Y - fly - h - 9); x.globalAlpha = 1;
   }
   bars(x, u, v, X, Y) {

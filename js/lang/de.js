@@ -340,5 +340,5 @@ export default {
   "{0} deals 20% less.": "{0} macht 20 % weniger.",
   "Each of them: {0}%": "Jeder davon: {0} %",
   'Firewall': 'Firewall', 'Admiral Vega': 'Admiral Vega', 'LEVIATHAN': 'LEVIATHAN', 'HELIOS': 'HELIOS',
-  'Arrows: +30% damage. Tap an element or a role to filter.': 'Pfeile: +30 % Schaden. Element oder Rolle antippen zum Filtern.', 'Can be improved': 'Verbesserbar',
+  'In arrow direction +30% damage, against it −20%. Tap an element or a role to filter.': 'In Pfeilrichtung +30 % Schaden, dagegen −20 %. Element oder Rolle antippen zum Filtern.', 'Can be improved': 'Verbesserbar',
 };
