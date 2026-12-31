@@ -95,3 +95,7 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:2px sol
 .sheet.next>*{animation:nx .16s steps(4)}.sheet.prev>*{animation:pv .16s steps(4)}@keyframes nx{from{transform:translateX(40px);opacity:.3}}@keyframes pv{from{transform:translateX(-40px);opacity:.3}}
 .who{position:relative;display:grid;grid-template-columns:92px 1fr;gap:10px;align-items:center;padding:0 52px}.who .hero{height:112px;--z:.52;--fy:42px;pointer-events:none}.who .gear{grid-template-columns:1fr 1fr}.who .gear button{min-height:52px}.who .gear .on{box-shadow:inset 0 0 0 3px var(--amber)}
 .tabs{display:grid;grid-template-columns:1fr 1.2fr 1.1fr;gap:6px}.tabs .btn{padding:6px;position:relative;font-size:14px}.tabs .dot::after{top:6px;right:8px}
+.hero .role{position:absolute;top:25px;left:3px;width:20px;height:20px;background:#0a0b16d0;display:grid;place-items:center}
+.team .cap{font-size:13px;padding-inline:5px}
+.elems button{position:relative;padding:8px 0}.elems .on .tag{outline:3px solid #fff}.roles{display:grid;grid-template-columns:repeat(5,auto);gap:4px;margin:2px 0 8px}.roles button{min-height:54px;background:var(--panel2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;line-height:1}.roles .on{box-shadow:inset 0 0 0 3px var(--amber)}
+.lvls{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.lvls .btn{padding:6px 2px;min-height:52px}.x:disabled{opacity:.35}

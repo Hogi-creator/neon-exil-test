@@ -7,6 +7,12 @@ export const loadFor = (units, bg, cb) => { const ks = [...new Set([...units.map
 function flash(k) { if (white[k]) return white[k]; const i = imgs[k], c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); return white[k] = c; }
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// Wetter je Kulisse: f = Farbe, w/h = Tropfengroesse, v = Tempo (negativ steigt auf), wind = seitlich.
+// path = nur in diesem Bereich des Hintergrundbilds (0..1), z. B. hinter dem Fenster; ohne Eintrag kein Wetter (Innenraeume)
+const RAIN = { f: 'rgba(170,200,235,.2)', w: 1, h: 9, v: 1, wind: 0 };
+const SKY = { bg_docks: RAIN, bg_market: RAIN, bg_rail: { ...RAIN, f: 'rgba(190,215,245,.34)', path: [[0, 0], [1, 0], [1, .15], [.4, .27], [.4, .39], [0, .47]] },
+  bg_tower: { ...RAIN, f: 'rgba(190,215,245,.45)', path: { x: .5, y: .378, r: .185 } },
+  bg_waste: { f: 'rgba(220,205,200,.3)', w: 3, h: 2, v: .22, wind: -.9 }, bg_abyss: { f: 'rgba(150,235,245,.35)', w: 3, h: 3, v: -.22, wind: 0, dot: 1 }, bg_origin: { f: 'rgba(255,90,100,.4)', w: 2, h: 5, v: -.3, wind: 0, dot: 1 } };
 export class BattleView {
   constructor(cv, battle, bg) {
     Object.assign(this, { cv, b: battle, bg, x: cv.getContext('2d'), v: new Map(), fx: [], txt: [], speed: 1, shake: 0, active: null, targets: [], dead: false, t0: performance.now(), last: performance.now(), banner: null });
@@ -89,7 +95,8 @@ export class BattleView {
     if (this.dead) return; const x = this.x, dt = Math.min(3, (now - this.last) / 16.7) * Math.max(1, this.speed * .8), t = (now - this.t0) / 1000; this.last = now; const H = this.H;
     x.setTransform(this.k, 0, 0, this.k, 0, 0); x.imageSmoothingEnabled = false;
     this.shake *= .85 ** dt; if (this.shake > .3) x.translate((Math.random() - .5) * this.shake, (Math.random() - .5) * this.shake);
-    const bg = imgs[this.bg]; { const s = Math.max(W / bg.width, H / bg.height) * 1.02; x.drawImage(bg, (W - bg.width * s) / 2, (H * .53) - bg.height * s * .521 > 0 ? 0 : Math.max(H - bg.height * s, H * .53 - bg.height * s * .521), bg.width * s, bg.height * s); }
+    const bg = imgs[this.bg]; const sky = SKY[this.bg]; { const s = Math.max(W / bg.width, H / bg.height) * 1.02, X = (W - bg.width * s) / 2, Y = (H * .53) - bg.height * s * .521 > 0 ? 0 : Math.max(H - bg.height * s, H * .53 - bg.height * s * .521), w = bg.width * s, h = bg.height * s; x.drawImage(bg, X, Y, w, h);
+      if (sky?.path) { const p = sky.path; x.save(); x.beginPath(); if (p.r) x.arc(X + p.x * w, Y + p.y * h, p.r * w, 0, 7); else p.forEach(([a, b], i) => x[i ? 'lineTo' : 'moveTo'](X + a * w, Y + b * h)); x.clip(); this.weather(x, sky, dt); x.restore(); } }
     this.dimA = (this.dimA || 0) + ((this.dim ? .62 : 0) - (this.dimA || 0)) * .2 * dt; if (this.dimA > .02) { x.fillStyle = `rgba(6,6,16,${this.dimA})`; x.fillRect(-9, -9, W + 18, H + 18); }
     // Reihenfolge nur nach Bodenhoehe: wer weiter hinten steht, bleibt auch beim Angriff hinter den Vorderen
     const list = [...this.v.values()].sort((a, b) => a.y + a.oy - b.y - b.oy);
@@ -103,11 +110,14 @@ export class BattleView {
       if (p.k === 'pillar') { const w = 44 * p.l; x.globalAlpha *= .6; x.fillRect(p.x - w / 2, p.y - 190, w, 194); x.fillStyle = '#fff'; x.fillRect(p.x - w / 6, p.y - 190, w / 3, 194); }
       if (p.k === 'slash') { x.save(); x.translate(p.x, p.y); x.rotate(-.9 + p.r * .5); for (let i = -9; i < 9; i++) { const s = (9 - Math.abs(i)) * p.l; x.fillStyle = i % 3 ? p.c : '#fff'; x.fillRect(i * 6, -s / 2, 6, s); } x.restore(); }
     } x.globalAlpha = 1;
-    if (!still) { x.fillStyle = 'rgba(170,200,235,.2)'; for (const r of this.rain) { r[1] += .02 * r[2] * dt; if (r[1] > 1) { r[1] = 0; r[0] = Math.random(); } x.fillRect(r[0] * W | 0, r[1] * H | 0, 1, 9 * r[2]); } }
+    if (sky && !sky.path) this.weather(x, sky, dt);
     x.textAlign = 'center'; this.txt = this.txt.filter(p => (p.l -= .018 * dt) > 0);
     for (const p of this.txt) { p.y -= .7 * dt; x.globalAlpha = Math.min(1, p.l * 2.5); this.text(p.text, Math.max(44, Math.min(W - 44, p.x)), p.y, p.big ? 27 : /^\+?\d/.test(p.text) ? 20 : 14, p.color); } x.globalAlpha = 1;
     if (this.banner && (this.banner.l -= .016 * dt) > 0) { const n = this.banner, a = Math.min(1, n.l * 3); x.globalAlpha = a; x.fillStyle = 'rgba(10,11,20,.8)'; x.fillRect(0, this.top, W, 30); x.fillStyle = n.color; x.fillRect(0, this.top, W, 2); x.fillRect(0, this.top + 28, W, 2); this.text(n.text, W / 2, this.top + 21, 19, '#fff'); x.globalAlpha = 1; }
     requestAnimationFrame(this.loop);
+  }
+  weather(x, k, dt) {
+    if (still) return; x.fillStyle = k.f; for (const r of this.rain) { r[1] += .02 * r[2] * k.v * dt; r[0] += .008 * r[2] * k.wind * dt; if (r[1] > 1 || r[1] < 0) { r[1] = r[1] < 0 ? 1 : 0; r[0] = Math.random(); } if (r[0] < 0) r[0] = 1; const s = k.dot ? r[2] : 1; x.fillRect(r[0] * W | 0, r[1] * this.H | 0, k.w * s, k.h * r[2]); }
   }
   text(s, X, Y, size, c) { const x = this.x; x.font = `${size * 1.25 | 0}px "Jersey 10", monospace`; x.lineWidth = 4; x.lineJoin = 'round'; x.strokeStyle = '#0a0b12'; x.strokeText(s, X, Y); x.fillStyle = c; x.fillText(s, X, Y); }
   sprite(x, v, X, Y, p, white, sy = 1) {

@@ -18,12 +18,15 @@ const elTag = k => `<span class="tag" style="--el:${ELEMENTS[k].color}">${ELEMEN
 const stars = n => `<span class="stars" aria-label="${T`${n} stars`}">${icon('star', 14).repeat(n)}</span>`;
 const crew = k => `--s:${SPR[k].k * SPR[k].h / 376};--ax:${-SPR[k].x / SPR[k].w * 100}%`; // Koerpermitte statt Bildmitte ausrichten
 const fig = k => { const p = SPR[k]; return `<img class="fig" alt="" src="assets/${k}.png" style="--k:${p.k};--x:${p.x};--y:${p.y};--h:${p.h}">`; };
+const ROLE = { attack: 'weapon', tank: 'armor', healer: 'heal', control: 'control', support: 'support' };
 const UP = '<i class="up"></i>'; // gruener Pfeil: hier geht gerade etwas
 function heroCard(k, act = 'hero', extra = '') {
   const h = HEROES[k], own = S.heroes[k];
-  return `<button class="hero ${own ? '' : 'locked'}" data-act="${act}" data-k="${k}" style="--c1:${RARITY[h.rar].color}66;--rc:${RARITY[h.rar].color};--el:${ELEMENTS[h.el].color}">${fig(k)}<i class="el" title="${ELEMENTS[h.el].name}"></i>${extra}${G.canImprove(S, k) ? UP : ''}<span class="cap"><span>${h.name}</span><span>${own ? G.heroLevel(S, k) : ''}</span></span></button>`;
+  return `<button class="hero ${own ? '' : 'locked'}" data-act="${act}" data-k="${k}" style="--c1:${RARITY[h.rar].color}66;--rc:${RARITY[h.rar].color};--el:${ELEMENTS[h.el].color}">${fig(k)}<i class="el" title="${ELEMENTS[h.el].name}"></i><i class="role" title="${h.role}">${icon(ROLE[h.cls], 18)}</i>${extra}${G.canImprove(S, k) ? UP : ''}<span class="cap"><span>${h.name}</span><span>${own ? G.heroLevel(S, k) : ''}</span></span></button>`;
 }
 
+const recBox = (el, label) => `<div id="rec"><p>${label} ${elTag(el)} <b>${T('Recommended')}</b> ${elTag(G.counter(el))}</p><p class="dim">${T`${ELEMENTS[G.counter(el)].name} deals 30% more damage to ${ELEMENTS[el].name}.`} ${T`${ELEMENTS[ELEMENTS[el].beats].name} deals 20% less.`}</p></div>`;
+let filt = null; const fits = k => !filt || HEROES[k].el === filt || HEROES[k].cls === filt; // Filter der Heldenuebersicht: Element oder Rolle
 // ---- Bildschirme ----
 const questOpen = () => G.GOALS.some(k => G.goalsReady(S, k));
 function chrome() {
@@ -44,18 +47,18 @@ const screens = {
   },
   battle() {
     const i = G.stageInfo(S.stage), c0 = (i.chapter - 1) * 10, r = G.stageReward(S.stage), me = G.teamPower(S), need = G.stagePower(S.stage), hero = G.STORY_HEROES[S.stage];
-    return `<div class="chap" style="background-image:url(assets/${i.ch.bg}.png)"><img alt="" src="assets/${i.ch.boss}.png"><p>${T`Chapter ${i.chapter}`}</p><h1>${i.name}</h1></div><div class="stack">
+    return `<div class="chap" style="background-image:url(assets/${i.ch.bg}.png)"><img alt="" src="assets/${i.bossKey}.png"><p>${T`Chapter ${i.chapter}`}</p><h1>${i.name}</h1></div><div class="stack">
       <div class="path" aria-label="${T('Progress')}">${Array.from({ length: 10 }, (_, j) => `<i class="${c0 + j + 1 < S.stage ? 'done' : c0 + j + 1 === S.stage ? 'now' : ''} ${j === 9 ? 'boss' : j === 4 ? 'mini' : ''}">${j + 1}</i>`).join('')}</div>
       <div class="card story">${i.ch.story.map(t => `<p><b>${t.split(':')[0]}:</b>${t.slice(t.indexOf(':') + 1)}</p>`).join('')}</div>
-      <div class="card stack" style="padding:12px"><div class="row sp"><h2>${T`Level ${i.label}`}${i.boss ? ' · Boss' : i.mini ? ' · ' + T('Mini-boss') : ''}</h2><span>${T('Power')} <b class="num" style="color:${me >= need ? '#5dffa8' : '#ff8a90'}">${fmt(me)}</b> / ${fmt(need)}</span></div>
-      <div id="rec"><p>${T('Main element')} ${elTag(i.ch.el)} <b>${T('Recommended')}</b> ${elTag(G.counter(i.ch.el))}</p><p class="dim">${T`${ELEMENTS[G.counter(i.ch.el)].name} deals 30% more damage to ${ELEMENTS[i.ch.el].name}.`}</p></div>
+      <div class="card stack" style="padding:12px"><div class="row sp"><h2>${T`Level ${i.label}`}${i.boss || i.guest ? ' · Boss' : i.mini ? ' · ' + T('Mini-boss') : ''}</h2><span>${T('Power')} <b class="num" style="color:${me >= need ? '#5dffa8' : '#ff8a90'}">${fmt(me)}</b> / ${fmt(need)}</span></div>
+      ${recBox(i.el, T('Main element'))}
       <div class="team">${teamSlots()}</div><button class="btn wide" data-act="form">${icon('armor', 20)}${T('Formation')}</button><div class="amt row" style="flex-wrap:wrap"><span class="dim">${T('Reward')}</span>${gains(r)}${hero ? `<b style="color:var(--amber)">${T`${HEROES[hero].name} joins you`}</b>` : ''}</div>
-      <button class="btn go big wide" data-act="fight">${icon('battle', 26)}${T('Fight')}</button></div></div>`;
+      <button class="btn go big wide" data-act="fight">${icon('battle', 26)}${T('Fight')}</button>${S.stage > 3 ? `<button class="btn wide" data-act="replay">${T('Practice a cleared level')}</button>` : ''}</div></div>`;
   },
   heroes() {
-    const ks = heroOrder();
+    const ks = heroOrder().filter(fits);
     return `<div class="stack"><div class="row sp"><h1>${T('Heroes')}</h1><span>${T('Power')} <b class="num">${fmt(G.teamPower(S))}</b></span></div><div class="team">${teamSlots()}</div><button class="btn wide" data-act="form">${icon('armor', 20)}${T('Formation')}</button>
-      <div class="card"><div class="elems">${['chrom', 'neon', 'virus', 'chrom'].map(elTag).join('<i></i>')}</div><p class="dim">${T('The arrow shows who beats whom: +30% damage.')}</p><p class="dim">${UP} ${T('This hero can be improved right now.')}</p></div>
+      <div class="card"><div class="elems">${['chrom', 'neon', 'virus', 'chrom'].map(k => `<button data-act="filter" data-k="${k}" class="${filt === k ? 'on' : ''}" aria-pressed="${filt === k}">${elTag(k)}</button>`).join('<i></i>')}</div><div class="roles">${Object.keys(ROLE).map(c => `<button data-act="filter" data-k="${c}" class="${filt === c ? 'on' : ''}" aria-pressed="${filt === c}">${icon(ROLE[c], 24)}${Object.values(HEROES).find(h => h.cls === c).role}</button>`).join('')}</div><p class="dim">${T('Arrows: +30% damage. Tap an element or a role to filter.')} ${UP} ${T('Can be improved')}</p></div>
       <div class="two"><button class="btn teal" data-act="equip-team">${T('Equip team')}</button><button class="btn" data-act="strip">${T('Take off all gear')}</button></div>
       <div class="grid">${ks.map(k => heroCard(k, 'hero', S.team.includes(k) ? `<span class="in">${T('Team')}</span>` : '')).join('')}</div>
       <div class="row sp"><span class="dim">${T`Storage: ${S.gear.length} / ${G.BAG_MAX} items`}</span><button class="btn teal" data-act="fuse">${T('Fuse and salvage')}</button></div></div>`;
@@ -64,7 +67,7 @@ const screens = {
     return `<div class="radio" style="background-image:url(assets/bg_market.png)"><img class="fig" alt="" src="assets/nyx.png" style="left:34%"><img class="fig" alt="" src="assets/koji.png" style="left:60%"><div><h1>${T('Distress Signal')}</h1><p><b>${T('Who is still listening?')}</b></p></div></div><div class="stack">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn big" data-act="pull" data-n="1" ${S.signals < 1 ? 'disabled' : ''}>1× ${cost('signals', 1)}</button><button class="btn go big" data-act="pull" data-n="10" ${S.signals < 10 ? 'disabled' : ''}>10× ${cost('signals', 10)}</button></div>
       <p>${T('Signal Chips are only earned by playing: campaign, AFK loot, raid and daily goals. Duplicate heroes turn into 20 shards.')}</p>
-      <div class="card"><h3>${T('Odds per signal')}</h3><table>${[3, 2, 1].map(r => { const p = Object.keys(HEROES).filter(k => HEROES[k].rar === r); return `<tr><td><b style="color:${RARITY[r].color}">${RARITY[r].name}</b><br><span class="dim">${p.map(k => HEROES[k].name).join(', ')}</span></td><td>${T`${Math.round(RATES[r] * 100)}%`}</td></tr>`; }).join('')}
+      <div class="card"><h3>${T('Odds per signal')}</h3><table>${[3, 2, 1].map(r => { const p = Object.keys(HEROES).filter(k => HEROES[k].rar === r); return `<tr><td><b style="color:${RARITY[r].color}">${RARITY[r].name}</b><br><span class="dim">${p.map(k => HEROES[k].name).join(', ')}<br>${T`Each of them: ${nf(Math.round(RATES[r] / p.length * 1e4) / 100)}%`}</span></td><td>${T`${Math.round(RATES[r] * 100)}%`}</td></tr>`; }).join('')}
       <tr><td>${T('Epic or better guaranteed in')}</td><td>${10 - S.pity.e}</td></tr><tr><td>${T('Legendary guaranteed in')}</td><td>${50 - S.pity.l}</td></tr></table></div></div>`;
   },
   raid() {
@@ -73,6 +76,7 @@ const screens = {
     if (!free) return top + `<div class="card stack"><div class="row">${icon('lock', 36)}<h2>${T`Unlocks after Level ${G.stageInfo(G.RAID_STAGE).label}`}</h2></div><p>${T('Something huge is sleeping below the city. Beat the first boss and Glimm will find the way down.')}</p><div class="bar"><i style="width:${(S.stage - 1) / G.RAID_STAGE * 100}%"></i></div><p class="dim">${left > 1 ? T`${left} levels to go` : T('1 level to go')}</p></div><button class="btn go big wide" data-act="fight">${icon('battle', 26)}${T`Level ${G.stageInfo(S.stage).label}`}</button></div>`;
     return top + `
       <p>${T`Deal as much damage as you can within ${G.RAID_LIMIT} boss turns. You can’t lose: every share earns loot.`}</p>
+      <div class="card">${recBox(ENEMIES.boss_titan.el, T('Titan’s element'))}</div>
       <div class="card" id="chests"><table>${G.RAID_TIERS.map((t, i) => `<tr><td>${T`Chest ${i + 1}: ${Math.round(t * 100)}% damage`}</td><td><span class="cost">${icon('signals', 20)}${[1, 1, 2, 2, 3][i]}</span> <span class="cost">${icon('credits', 20)}${fmt((100 + 45 * Math.max(6, S.stage)) * (i + 1))}</span></td></tr>`).join('')}</table></div>
       <button class="btn go big wide" data-act="raid" ${l < 1 ? 'disabled' : ''}>${icon('raid', 26)}${T`Attack (${l} left)`}</button>
       ${l < 1 && ad ? `<button class="btn wide" data-act="ad" data-k="raid">${icon('ad')}${T('Watch ad: +1 attempt')}</button>` : l < 1 ? `<p class="dim">${T('New attempts at midnight.')}</p>` : ''}</div>`;
@@ -105,6 +109,7 @@ function close() { $('#modal').hidden = true; $('#modal').innerHTML = ''; sheet 
 const head = t => `<div class="row sp"><h2>${t}</h2><button class="x" data-act="close" aria-label="${T('Close')}">×</button></div>`;
 const who = k => `<p><b>${HEROES[k].title}</b> · ${HEROES[k].role}<br>${HEROES[k].bio}</p>`; // Kurzvorstellung eines neuen Helden
 const ICON = (sk, i) => i === 2 ? 'star' : sk.heal ? 'gift' : !sk.mult ? 'armor' : sk.anim === 'melee' ? 'weapon' : 'bolt';
+const WINS = () => T('Practice battles and raids from chest 1 also count as won battles.');
 const sheets = {
   hero(k) {
     const h = HEROES[k], o = S.heroes[k], st = G.heroStats(S, k), top = `<div class="show" style="--c1:${RARITY[h.rar].color}70"><img class="fig" alt="${h.name}" src="assets/${k}.png"><div class="t"><h1>${h.name}</h1><p>${h.title}</p><p style="margin-top:6px">${o ? stars(o.star) : ''}</p></div>${flipBtns()}<button class="x" data-act="close" aria-label="${T('Close')}">×</button></div>
@@ -145,7 +150,13 @@ const sheets = {
   quests(kind) {
     kind ||= G.GOALS.find(k => G.goalsReady(S, k)) || 'day'; sheet = ['quests', kind]; const list = G.goals(S, kind).sort((a, b) => b.ready - a.ready || a.done - b.done), ready = list.filter(g => g.ready).length;
     open(head(T('Goals')) + `<div class="tabs" role="tablist">${[['day', T('Today')], ['week', T('This week')], ['ach', T('Achievements')]].map(([k, n]) => `<button class="btn ${k === kind ? 'teal' : ''} ${G.goalsReady(S, k) ? 'dot' : ''}" role="tab" aria-selected="${k === kind}" data-act="goals" data-k="${k}">${n}</button>`).join('')}</div>
-      <p class="dim">${{ day: T('New every day at midnight.'), week: T('New every Monday.'), ach: T('Achievements never expire. Every tier gives a reward.') }[kind]}</p>` + (ready > 1 ? `<button class="btn go big wide" data-act="claim-all">${T('Claim all')}</button>` : '') + list.map(g => `<div class="item" style="grid-template-columns:1fr auto"><div><b>${g.name}</b>${g.tiers ? ` <span class="dim">${T`Tier ${Math.min(g.tier, g.tiers)}/${g.tiers}`}</span>` : ''}<div class="bar" style="margin:6px 0 4px"><i style="width:${g.n / g.need * 100}%"></i></div>${g.done ? '' : `<div class="row num" style="flex-wrap:wrap;gap:2px 10px;font-size:14px">${gains(g.reward)}</div>`}</div><button class="btn ${g.ready ? 'go' : ''}" data-act="claim" data-k="${g.id}" ${g.ready ? '' : 'disabled'}>${g.done ? T('Done') : g.ready ? T('Claim') : `${fmt(g.n)}/${fmt(g.need)}`}</button></div>`).join(''), true);
+      <p class="dim">${{ day: T('New every day at midnight.') + ' ' + WINS(), week: T('New every Monday.') + ' ' + WINS(), ach: T('Achievements never expire. Every tier gives a reward.') }[kind]}</p>` + (ready > 1 ? `<button class="btn go big wide" data-act="claim-all">${T('Claim all')}</button>` : '') + list.map(g => `<div class="item" style="grid-template-columns:1fr auto"><div><b>${g.name}</b>${g.tiers ? ` <span class="dim">${T`Tier ${Math.min(g.tier, g.tiers)}/${g.tiers}`}</span>` : ''}<div class="bar" style="margin:6px 0 4px"><i style="width:${g.n / g.need * 100}%"></i></div>${g.done ? '' : `<div class="row num" style="flex-wrap:wrap;gap:2px 10px;font-size:14px">${gains(g.reward)}</div>`}</div><button class="btn ${g.ready ? 'go' : ''}" data-act="claim" data-k="${g.id}" ${g.ready ? '' : 'disabled'}>${g.done ? T('Done') : g.ready ? T('Claim') : `${fmt(g.n)}/${fmt(g.need)}`}</button></div>`).join(''), true);
+  },
+  // Geschaffte Level noch einmal spielen: keine Beute, zaehlt aber fuer die Ziele
+  replay(c) {
+    c = +c; const last = G.stageInfo(S.stage - 1).chapter, i = G.stageInfo(c * 10); sheet = ['replay', c];
+    open(head(T('Practice')) + `<p>${T('Pick a level you have cleared. There is no loot, but every win counts for your goals.')}</p><div class="row sp"><button class="x" data-act="replay" data-c="${c - 1}" ${c < 2 ? 'disabled' : ''} aria-label="${T('Previous chapter')}">‹</button><b style="text-align:center">${T`Chapter ${c}`}<br>${i.name}</b><button class="x" data-act="replay" data-c="${c + 1}" ${c >= last ? 'disabled' : ''} aria-label="${T('Next chapter')}">›</button></div>
+      <div class="lvls">${Array.from({ length: 10 }, (_, j) => { const n = (c - 1) * 10 + j + 1, e = G.stageInfo(n); return `<button class="btn ${e.boss || e.guest ? 'go' : e.mini ? 'teal' : ''}" data-act="again" data-n="${n}" ${n < S.stage ? '' : 'disabled'}>${e.label}</button>`; }).join('')}</div>`, true);
   },
   settings(ask) {
     open(head(T('Options')) + `<button class="btn wide" data-act="sound">${S.sound ? T('Sound: on') : T('Sound: off')}</button><button class="btn wide" data-act="story" aria-pressed="${S.story}">${S.story ? T('Story texts: on') : T('Story texts: off')}</button><button class="btn wide" data-act="train">${T('Play tutorial')}</button><h3>${T('Language')}</h3><div class="two">${Object.entries(LANGS).map(([k, n]) => `<button class="btn ${lang === k ? 'teal' : ''}" data-act="lang" data-k="${k}" aria-pressed="${lang === k}" lang="${k}">${n}</button>`).join('')}</div><p class="dim">${T('Your progress is stored only on this device.')} ${T`Version ${G.VERSION}`}</p>` + (ask ? `<div class="card stack"><p>${T('Really delete everything? Heroes, gear and progress will be lost.')}</p><button class="btn go wide" data-act="reset">${T('Delete for good')}</button><button class="btn wide" data-act="settings">${T('Cancel')}</button></div>` : `<button class="btn wide" data-act="ask-reset">${T('Delete progress')}</button>`));
@@ -171,8 +182,9 @@ const acts = {
   tab: d => { tab = d.k; $('#screen').scrollTop = 0; render(); }, flip: d => flip(+d.d),
   // Schliessen fuehrt aus Ausruestung und Tausch zurueck zum Helden, nicht in die Uebersicht
   close() { const [n, a] = sheet || []; if (n === 'slot' || n === 'swap') { show('hero', n === 'slot' ? a[0] : a); $('#modal .sheet').scrollTop = heroTop; } else close(); },
-  hero(d) { if (!sheet) order = heroOrder(); const back = sheet?.[0] === 'slot' || sheet?.[0] === 'swap'; show('hero', d.k); if (back) $('#modal .sheet').scrollTop = heroTop; },
-  goals: d => show('quests', d.k), boosts: () => show('boosts'), quests: () => show('quests'), settings: () => show('settings'), 'ask-reset': () => show('settings', true),
+  hero(d) { if (!sheet) { order = heroOrder().filter(fits); if (!order.includes(d.k)) order = heroOrder(); } const back = sheet?.[0] === 'slot' || sheet?.[0] === 'swap'; show('hero', d.k); if (back) $('#modal .sheet').scrollTop = heroTop; },
+  goals: d => show('quests', d.k), filter(d) { filt = filt === d.k ? null : d.k; render(); },
+  replay: d => show('replay', d.c ?? G.stageInfo(S.stage - 1).chapter), again: d => battle('stage', 0, +d.n), boosts: () => show('boosts'), quests: () => show('quests'), settings: () => show('settings'), 'ask-reset': () => show('settings', true),
   slot(d) { if (sheet?.[0] === 'hero') heroTop = $('#modal .sheet').scrollTop; show('slot', [d.k, d.slot]); $('#modal .sheet').scrollTop = 0; },
   strip(d) { const n = G.strip(S, d.k ? [d.k] : undefined); sfx.tap(); toast(n ? T`${n} items taken off` : T('Nobody is wearing gear')); render(); },
   'equip-team'() { G.equipTeam(S); sfx.up(); toast(T('Your team wears the best gear')); render(); },
@@ -261,7 +273,7 @@ const weapon = () => GEAR_SLOTS.weapon.name, TOURS = {
 };
 const canUp = () => { const g = S.gear.find(x => x.id === S.heroes.vexa.gear.weapon), c = g && G.gearCost(g); return g && g.lvl < G.GEAR_MAX && S.credits >= c.credits && S.scrap >= c.scrap; };
 const tourDue = () => TOURS[S.guide] ? S.guide : S.guide !== 3 ? 0 : !S.seen.raid && G.raidLeft(S) > 0 ? 'raid' : !S.seen.slots ? 'slots' : !S.seen.up && S.stage > 3 && canUp() ? 'up' : !S.seen.form && S.stage > 5 && S.team.length > 2 ? 'form' : !S.seen.el && S.stage > 10 && Object.keys(S.heroes).length > 4 ? 'el' : 0;
-function startTour() { const id = tourDue(); if (busy || tour || !id) return; tour = { id, steps: [...TOURS[id], ...(id === 1 ? TOURS[2] : []), ...(id === 1 || id === 2 ? SLOTS : [])] }; tab = 'home'; close(); render(); showTour(); requestAnimationFrame(follow); }
+function startTour() { const id = tourDue(); if (busy || tour || !id) return; tour = { id, steps: [...TOURS[id], ...(id === 1 ? TOURS[2] : []), ...(id === 1 || id === 2 ? SLOTS : [])] }; tab = 'home'; filt = null; close(); render(); showTour(); requestAnimationFrame(follow); }
 function endTour() { const main = tour.id === 1 || tour.id === 2; if (main) { S.guide = 3; S.seen.slots = 1; } else S.seen[tour.id] = 1; const go = !busy && tour.id !== 'raid'; tour = null; save(); $('#tip').hidden = $('#spot').hidden = true; if (go) { tab = 'home'; close(); render(); } }
 function nextStep() { tour.steps.shift(); tour.steps.length ? showTour() : endTour(); }
 function showTour() {
@@ -292,11 +304,11 @@ const LESSONS = {
 const RAID_LESSON = [{ only: 'ok', when: () => true, mark: '.bt .info', text: () => T`The Titan is huge, but you have ${G.RAID_LIMIT} of its turns. The number up here shows your damage. Hit it with everything!` }];
 // Was der naechste Kampf an Bildern braucht: [Figuren, Kulisse]
 const need = (raid, n = S.stage) => [[...S.team, 'vexa', ...(raid ? G.raidBoss(S) : G.stageWaves(n)).flat().map(f => f.key)], raid ? 'bg_core' : G.stageInfo(n).ch.bg];
-async function battle(mode, train = 0) {
-  if (busy) return; busy = true; const slow = setTimeout(() => toast(T('Connecting to the net')), 400), ready = await loadFor(...need(mode === 'raid', train || S.stage)); clearTimeout(slow); if (!ready) { busy = false; return toast(T('No connection. Please try again.')); } busy = false;
-  if (busy) return; busy = true; close(); G.rollDay(S); const raid = mode === 'raid', info = G.stageInfo(train || S.stage), waves = raid ? G.raidBoss(S) : G.stageWaves(info.n), hp0 = waves[0][0].hp;
+async function battle(mode, train = 0, again = 0) { // train = Uebung mit Startteam, again = geschafftes Level ohne Beute
+  if (busy) return; busy = true; const slow = setTimeout(() => toast(T('Connecting to the net')), 400), ready = await loadFor(...need(mode === 'raid', again || train || S.stage)); clearTimeout(slow); if (!ready) { busy = false; return toast(T('No connection. Please try again.')); } busy = false;
+  if (busy) return; busy = true; close(); G.rollDay(S); const raid = mode === 'raid', info = G.stageInfo(again || train || S.stage), waves = raid ? G.raidBoss(S) : G.stageWaves(info.n), hp0 = waves[0][0].hp;
   if (raid) { S.daily.raid++; G.quest(S, 'raid'); save(); }
-  const lesson = train || (!raid && !S.seen['tut' + info.n] && LESSONS[info.n] && S.team.includes('vexa') ? info.n : 0), auto = u => S.auto && !steps[0]?.when(u); let steps = [...(raid && !S.seen.raidFight ? RAID_LESSON : LESSONS[lesson] || [])];
+  const lesson = train || (!raid && !again && !S.seen['tut' + info.n] && LESSONS[info.n] && S.team.includes('vexa') ? info.n : 0), auto = u => S.auto && !steps[0]?.when(u); let steps = [...(raid && !S.seen.raidFight ? RAID_LESSON : LESSONS[lesson] || [])];
   const B = new Battle(train ? G.trainUnits() : G.allyUnits(S), waves, { foeTurnLimit: raid ? G.RAID_LIMIT : 0 }), el = $('#battle'); let quit = false, input = null;
   el.innerHTML = `<canvas aria-label="${T('Battlefield')}"></canvas><div class="bt"><button class="btn" data-b="quit">${T('Flee')}</button><div class="info"><b>${raid ? T('Titan Raid') : T`Level ${info.label}`}</b><br><span id="bw" class="num"></span></div><div class="row"><button class="btn" data-b="speed"></button><button class="btn" data-b="auto">Auto</button></div></div><div class="hud"><div class="coach" id="coach" hidden><img alt="Glimm" src="assets/glimm.png"><p></p><div><button data-b="skip">${T('Skip')}</button><button class="btn go" data-b="ok">${T('Got it')}</button></div></div><p class="say" id="bs"></p><div class="skills" id="bk"></div></div>`;
   if (lesson === 2) for (const u of B.side(0)) if (u.key === 'vexa') { u.energy = 100; u.tm = 999; } // Spezialattacke gleich zeigen
@@ -325,21 +337,22 @@ async function battle(mode, train = 0) {
   };
   const keys = e => { if (e.repeat || !input) return; if ('123'.includes(e.key)) input.skill(e.key - 1); else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') input.go(); }; addEventListener('keydown', keys);
   ctl(); head(); hud(B.side(0)[0], 0, false); await V.enter();
-  const tale = !train && !raid && info.n <= CHAPTERS.length * 10 && S.told < info.n && info.ch.lines[(info.n - 1) % 10]; // Storytext einmal je Level
+  const tale = !train && !again && !raid && info.n <= CHAPTERS.length * 10 && S.told < info.n && info.ch.lines[(info.n - 1) % 10]; // Storytext einmal je Level
   if (tale) { await scene([tale], S.auto); S.told = info.n; save(); }
   while (!B.result && !quit) {
     const n = B.next(), u = n.actor; V.active = u.id; if (n.events.length) { V.effects(n.events); await V.wait(380); } if (B.result) break;
     if (!n.skip) { let c; if (u.side) c = B.choose(u); else { hud(u, 0, false); c = auto(u) ? B.choose(u) : await ask(u); if (quit) break; hud(u, c[0], false); } const ev = B.act(u, ...c); await V.play(u, c[0], ev); }
-    V.active = null; head(); if ([...V.v.values()].some(v => v.u.side && !B.units.includes(v.u)) && !B.result) { await V.wait(380); V.sync(); V.banner = { text: B.wave + 1 === waves.length && info.boss && !raid ? T('Warning: Boss') : info.mini && !raid ? T`Mini-boss: ${ENEMIES[info.ch.mini].name}` : T`Wave ${B.wave + 1}`, l: 1.4, side: 1, color: '#ff4a5a' }; await V.enter(); } await V.wait(70);
+    V.active = null; head(); if ([...V.v.values()].some(v => v.u.side && !B.units.includes(v.u)) && !B.result) { await V.wait(380); V.sync(); V.banner = { text: B.wave + 1 === waves.length && (info.boss || info.guest) && !raid ? T('Warning: Boss') : info.mini && !raid ? T`Mini-boss: ${ENEMIES[info.ch.mini].name}` : T`Wave ${B.wave + 1}`, l: 1.4, side: 1, color: '#ff4a5a' }; await V.enter(); } await V.wait(70);
   }
   $('#coach').hidden = true; removeEventListener('keydown', keys); const won = B.result === 'win' && !quit; await V.wait(500); let r, t, sub = '', next = '';
   if (raid) { const f = B.result === 'win' ? 1 : B.damageDone / hp0; r = G.raidReward(S, f); r.tier ? sfx.win() : sfx.lose(); t = T`${Math.floor(f * 100)}%`; sub = r.tier ? T`Chest ${r.tier} reached` : T('Below 10% damage: no chest yet.'); }
   else if (train) { r = {}; won ? sfx.win() : sfx.lose(); t = T('Training complete'); next = train === 1 && won ? `<button class="btn go big" data-b="next">${T('On to the special attack')}</button>` : ''; }
+  else if (again) { r = {}; if (won) { G.quest(S, 'win'); sfx.win(); } else sfx.lose(); t = won ? T('Victory') : quit ? T('Retreat') : T('Defeat'); sub = won ? T('Practice: no loot, but it counts for your goals.') : ''; next = `<button class="btn go big" data-b="next">${T('Again')}</button>`; }
   else if (won) { if (lesson) S.seen['tut' + lesson] = 1; r = G.winStage(S); sfx.win(); t = T('Victory'); sub = r.isNew ? T`${HEROES[r.hero].name} joins your team` : r.hero ? T`${HEROES[r.hero].name}: +20 shards` : info.n === G.RAID_STAGE ? T('The Titan Raid is unlocked') : T`Level ${info.label} cleared`; next = tourDue() ? `<button class="btn go big" data-b="back">${T('Continue')}</button>` : `<button class="btn go big" data-b="next">${T`Level ${G.stageInfo(S.stage).label}`}</button>`; }
   else { if (!quit) sfx.lose(); t = quit ? T('Retreat') : T('Defeat'); sub = quit ? '' : T('Level up heroes, equip gear or start an Overdrive.'); r = {}; next = quit ? '' : `<button class="btn go big" data-b="heroes">${T('Upgrade heroes')}</button>`; }
   save(); if (quit && !raid) return leave(); if (r.isNew && JOIN[r.hero]) await scene(JOIN[r.hero].lines);
-  const d = document.createElement('div'); d.className = 'end'; d.innerHTML = `${r.hero ? `<img alt="" src="assets/${r.hero}.png" height="240">` : ''}<h1 style="color:${won || r.tier ? 'var(--amber)' : '#ff8a90'}">${t}</h1><p>${sub}</p>${r.isNew ? who(r.hero) : ''}<div class="gain num">${gains(r)}</div>${next}${won && !train && !raid && tourDue() ? '' : `<button class="btn" data-b="back">${T('To base')}</button>`}`; el.append(d);
-  el.onclick = e => { const b = e.target.closest('.end [data-b]'); if (!b) return; sfx.tap(); if (b.dataset.b === 'heroes') tab = 'heroes'; if (b.dataset.b === 'back') tab = 'home'; leave(); if (b.dataset.b === 'next') battle('stage', train ? 2 : 0); else startTour(); };
+  const d = document.createElement('div'); d.className = 'end'; d.innerHTML = `${r.hero ? `<img alt="" src="assets/${r.hero}.png" height="240">` : ''}<h1 style="color:${won || r.tier ? 'var(--amber)' : '#ff8a90'}">${t}</h1><p>${sub}</p>${r.isNew ? who(r.hero) : ''}<div class="gain num">${gains(r)}</div>${next}${won && !train && !again && !raid && tourDue() ? '' : `<button class="btn" data-b="back">${T('To base')}</button>`}`; el.append(d);
+  el.onclick = e => { const b = e.target.closest('.end [data-b]'); if (!b) return; sfx.tap(); if (b.dataset.b === 'heroes') tab = 'heroes'; if (b.dataset.b === 'back') tab = 'home'; leave(); if (b.dataset.b === 'next') battle('stage', train ? 2 : 0, again); else startTour(); };
   function leave() { V.destroy(); el.hidden = true; el.innerHTML = ''; el.onclick = null; busy = false; render(); }
 }
 

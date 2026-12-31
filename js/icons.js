@@ -17,6 +17,9 @@ const I = {
   implant: '...oooooo...|..oppppppo..|.oppwpppppo.|.opwoooopppo|.oppo.yoppo.|.opo.yy.opo.|.opo.yy.opo.|.oppooooppo.|.opppppppdo.|..opppppdo..|...oooooo...|............',
   chip: '..o.o..o.o..|.oooooooooo.|ootttttttto.|.otnnnnnntoo|ootnootont..|.otnotttntoo|ootntttonto.|.otntoottnto|ootnnnnnnto.|.otttttttto.|.oooooooooo.|..o.o..o.o..',
   gift: '...oo..oo...|..oyyooyyo..|..oyoyyoyo..|oooooyyooooo|orrrryyrrrro|orrrryyrrrro|oooooyyooooo|.orrryyrrro.|.orrryyrrro.|.orrryyrrro.|.orrryyrrro.|.oooooooooo.',
+  heal: '...oooooo...|...onnnno...|...onnnno...|oooonnnnoooo|onnnnwwnnnno|onnnwwwwnnno|onnnwwwwnnno|onnnnwwnnnno|oooonnnnoooo|...onnnno...|...onnnno...|...oooooo...',
+  control: '............|...oooooo...|..oppppppo..|.oppwwwwppo.|oppwwppwwppo|opwwpoopwwpo|opwwpoopwwpo|oppwwppwwppo|.oppwwwwppo.|..oppppppo..|...oooooo...|............',
+  support: '.....oo.....|....obbo....|...obbbbo...|..obbwwbbo..|.obbbwwbbbo.|obbooooooobo|.oo..oo..oo.|....obbo....|...obbbbo...|..obbwwbbo..|.obbooooobbo|.oo......oo.',
   star: '.....oo.....|.....oo.....|....oyyo....|....oyyo....|ooooyyyyoooo|.oyyywyyyao.|..oyyyyyao..|..oyyyyyao..|..oyyooyao..|.oyoo..ooao.|.oo......oo.|............',
   sound: '......oo..o.|.....owo...o|....owwo.o.o|.ooowwwo..oo|.owwwwwo.o.o|.owwwwwo.o.o|.owwwwwo.o.o|.ooowwwo..oo|....owwo.o.o|.....owo...o|......oo..o.|............',
 };

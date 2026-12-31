@@ -1,7 +1,7 @@
 // Spielstand, Fortschritt, Wirtschaft. Ohne DOM.
 import { ELEMENTS, HEROES, ENEMIES, CHAPTERS, GEAR_SLOTS, RATES, STAR_COST, QUESTS, WEEKLY, ACHIEVEMENTS } from './data.js';
 import { T } from './i18n.js'; import { AD_PLACEMENTS } from './monetize.js';
-export const KEY = 'neon-exil-save', AFK_CAP = 12 * 3600e3, RAID_TRIES = 3, RAID_LIMIT = 14, GEAR_MAX = 10, BAG_MAX = 80, FUSE = 5, VERSION = '0.6.0';
+export const KEY = 'neon-exil-save', AFK_CAP = 12 * 3600e3, RAID_TRIES = 3, RAID_LIMIT = 14, GEAR_MAX = 10, BAG_MAX = 80, FUSE = 5, VERSION = '0.7.0';
 const H = 3600e3;
 export const day = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(); };
 export function fresh(now = Date.now()) {
@@ -44,18 +44,25 @@ export const allyUnits = (s, now, withBoost = true) => s.team.map(k => ({ key: k
 // ---- Kampagne: 10 Level je Kapitel, danach endlos ----
 export function stageInfo(n) {
   const c = Math.floor((n - 1) / 10), i = (n - 1) % 10 + 1, ch = CHAPTERS[c % CHAPTERS.length], deep = c >= CHAPTERS.length;
-  return { n, chapter: c + 1, i, ch, boss: i === 10, mini: i === 5, label: `${c + 1}-${i}`, name: deep ? T`Deep Net: ${ch.name}` : ch.name };
+  // Im letzten Kapitel (recall) wartet in jedem Level ein frueherer Endboss und bringt sein Element mit
+  const guest = ch.recall && i < 10 ? CHAPTERS[i - 1].boss : null, bossKey = guest || ch.boss, el = ENEMIES[bossKey].el;
+  return { n, chapter: c + 1, i, ch, guest, bossKey, el, boss: i === 10, mini: i === 5, label: `${c + 1}-${i}`, name: deep ? T`Deep Net: ${ch.name}` : ch.name };
 }
-const foeMult = n => (.42 + .15 * n) * Math.pow(1.016, Math.max(0, n - 10));
+// Ab Level 60 waechst die Staerke nur noch sanft, damit Kapitel 7 bis 10 und das Tiefennetz schaffbar bleiben
+const foeMult = n => (.42 + .15 * n) * Math.pow(1.016, Math.min(50, Math.max(0, n - 10))) * Math.pow(1.007, Math.max(0, n - 60));
+// Gleichmaessiger Anstieg im Kapitel (ab Kapitel 3): frueher war x-6 ein Sprung und x-1 des naechsten Kapitels viel leichter
+const EASE = [1.16, 1.18, 1.12, 1.12, 1.18, 1.13, 1.14, 1, 1.02, 1.02], RECALL = [1.1, .98, 1.04, 1, 1.02, .92, 1, .95, .9, .96];
 function foe(key, n, k = 1) { const e = ENEMIES[key], m = foeMult(n) * k; return { key, ...e, hp: e.hp * m, atk: e.atk * m, def: e.def * m }; }
 export const counter = el => Object.keys(ELEMENTS).find(k => ELEMENTS[k].beats === el);
 export function stageWaves(n) {
   // 7 von 10 Plaetzen gehen ans Hauptelement; benachbarte Plaetze bekommen verschiedene Figuren
-  const { ch, boss, mini, i } = stageInfo(n), p = j => { const l = (n * 3 + j * 7) % 10 < 3 ? ch.mix : ch.foes; return l[(n + j) % l.length]; };
-  if (boss) return [[p(0), p(1), p(2)].map(k => foe(k, n, .9)), [foe(ch.boss, n), foe(p(3), n, .8)]];
-  if (mini) return [[p(0), p(1)].map(k => foe(k, n)), [foe(p(3), n, .8), foe(ch.mini, n)]];
-  const c = n === 1 ? [1, 1] : n === 2 ? [1, 2] : n < 6 ? [2, 2] : i < 6 ? [2, 3] : n < 20 ? [3, 3] : [3, 4];
-  return c.map((cnt, w) => Array.from({ length: cnt }, (_, j) => foe(p(j + w * 3), n)));
+  const { ch, boss, mini, i, guest, el } = stageInfo(n), main = ch.recall ? ch.recall[el] : ch.foes, mix = ch.recall ? Object.keys(ELEMENTS).filter(e => e !== el).map(e => ch.recall[e][0]) : ch.mix;
+  const p = j => { const l = (n * 3 + j * 7) % 10 < 3 ? mix : main; return l[(n + j) % l.length]; }, k = n <= 20 ? 1 : (ch.recall ? RECALL : EASE)[i - 1];
+  if (guest) return [[mini ? foe(ch.mini, n, k * .8) : foe(p(0), n, k), foe(p(1), n, k)], [foe(guest, n, k), foe(p(3), n, k * .8)]];
+  if (boss) return [[p(0), p(1), p(2)].map(f => foe(f, n, k * .9)), [foe(ch.boss, n, k), foe(p(3), n, k * .8)]];
+  if (mini) return [[p(0), p(1)].map(f => foe(f, n, k)), [foe(p(3), n, k * .8), foe(ch.mini, n, k)]];
+  const c = n === 1 ? [1, 1] : n === 2 ? [1, 2] : n < 6 ? [2, 2] : i < (n < 20 ? 6 : 3) ? [2, 3] : n < 20 || i < 8 ? [3, 3] : [3, 4];
+  return c.map((cnt, w) => Array.from({ length: cnt }, (_, j) => foe(p(j + w * 3), n, k)));
 }
 // Uebungskampf mit festem Startteam: unabhaengig vom Spielstand, ohne Belohnung
 export const trainUnits = () => { const s = { heroes: { vexa: H0() }, team: ['vexa'], gear: [], boosts: { power: 0 } }; return allyUnits(s); };
@@ -204,7 +211,7 @@ export const raidLeft = s => !raidOpen(s) ? 0 : RAID_TRIES + s.daily.extraRaid -
 export function raidReward(s, frac, rand = Math.random) {
   const tier = RAID_TIERS.filter(t => frac >= t - 1e-9).length, n = Math.max(6, s.stage);
   const r = { tier, credits: Math.round((100 + 45 * n) * tier), scrap: 6 * tier, signals: tier >= 5 ? 3 : tier >= 3 ? 2 : tier ? 1 : 0, gear: [] };
-  if (tier >= 5) quest(s, 'raidMax'); give(s, r); if (tier >= 2) r.gear.push(dropGear(s, n + tier * 5, rand, tier >= 4 ? 1 : 0)); return r;
+  if (tier) quest(s, 'win'); if (tier >= 5) quest(s, 'raidMax'); give(s, r); if (tier >= 2) r.gear.push(dropGear(s, n + tier * 5, rand, tier >= 4 ? 1 : 0)); return r;
 }
 
 // ---- Ziele (Tag, Woche, Erfolge) und Werbung ----
