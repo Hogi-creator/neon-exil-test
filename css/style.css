@@ -99,3 +99,4 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:2px sol
 .team .cap{font-size:13px;padding-inline:5px}
 .elems button{position:relative;padding:8px 0}.elems .on .tag{outline:3px solid #fff}.roles{display:grid;grid-template-columns:repeat(5,auto);gap:4px;margin:2px 0 8px}.roles button{min-height:54px;background:var(--panel2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;line-height:1}.roles .on{box-shadow:inset 0 0 0 3px var(--amber)}
 .lvls{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.lvls .btn{padding:6px 2px;min-height:52px}.x:disabled{opacity:.35}
+.pc{font-weight:700;color:#fff;font-size:1.08em}

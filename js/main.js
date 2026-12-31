@@ -25,7 +25,9 @@ function heroCard(k, act = 'hero', extra = '') {
   return `<button class="hero ${own ? '' : 'locked'}" data-act="${act}" data-k="${k}" style="--c1:${RARITY[h.rar].color}66;--rc:${RARITY[h.rar].color};--el:${ELEMENTS[h.el].color}">${fig(k)}<i class="el" title="${ELEMENTS[h.el].name}"></i><i class="role" title="${h.role}">${icon(ROLE[h.cls], 18)}</i>${extra}${G.canImprove(S, k) ? UP : ''}<span class="cap"><span>${h.name}</span><span>${own ? G.heroLevel(S, k) : ''}</span></span></button>`;
 }
 
-const recBox = (el, label) => `<div id="rec"><p>${label} ${elTag(el)} <b>${T('Recommended')}</b> ${elTag(G.counter(el))}</p><p class="dim">${T`${ELEMENTS[G.counter(el)].name} deals 30% more damage to ${ELEMENTS[el].name}.`} ${T`${ELEMENTS[ELEMENTS[el].beats].name} deals 20% less.`}</p></div>`;
+// Prozentwerte fett und hell: wer Texte nur ueberfliegt, soll die Zahlen sehen. Zahl und Zeichen bleiben in einer Zeile.
+const pct = t => t.replace(/([+−-]?\d+(?:[.,]\d+)?)\s?%/g, (m, n) => `<b class="pc">${m.replace(/\s/, '\u00a0')}</b>`);
+const recBox = (el, label) => `<div id="rec"><p>${label} ${elTag(el)} <b>${T('Recommended')}</b> ${elTag(G.counter(el))}</p><p class="dim">${pct(T`${ELEMENTS[G.counter(el)].name} deals 30% more damage to ${ELEMENTS[el].name}.` + ' ' + T`${ELEMENTS[ELEMENTS[el].beats].name} deals 20% less.`)}</p></div>`;
 let filt = null; const fits = k => !filt || HEROES[k].el === filt || HEROES[k].cls === filt; // Filter der Heldenuebersicht: Element oder Rolle
 // ---- Bildschirme ----
 const questOpen = () => G.GOALS.some(k => G.goalsReady(S, k));
@@ -58,7 +60,7 @@ const screens = {
   heroes() {
     const ks = heroOrder().filter(fits);
     return `<div class="stack"><div class="row sp"><h1>${T('Heroes')}</h1><span>${T('Power')} <b class="num">${fmt(G.teamPower(S))}</b></span></div><div class="team">${teamSlots()}</div><button class="btn wide" data-act="form">${icon('armor', 20)}${T('Formation')}</button>
-      <div class="card"><div class="elems">${['chrom', 'neon', 'virus', 'chrom'].map(k => `<button data-act="filter" data-k="${k}" class="${filt === k ? 'on' : ''}" aria-pressed="${filt === k}">${elTag(k)}</button>`).join('<i></i>')}</div><div class="roles">${Object.keys(ROLE).map(c => `<button data-act="filter" data-k="${c}" class="${filt === c ? 'on' : ''}" aria-pressed="${filt === c}">${icon(ROLE[c], 24)}${Object.values(HEROES).find(h => h.cls === c).role}</button>`).join('')}</div><p class="dim">${T('In arrow direction +30% damage, against it −20%. Tap an element or a role to filter.')} ${UP} ${T('Can be improved')}</p></div>
+      <div class="card"><div class="elems">${['chrom', 'neon', 'virus', 'chrom'].map(k => `<button data-act="filter" data-k="${k}" class="${filt === k ? 'on' : ''}" aria-pressed="${filt === k}">${elTag(k)}</button>`).join('<i></i>')}</div><div class="roles">${Object.keys(ROLE).map(c => `<button data-act="filter" data-k="${c}" class="${filt === c ? 'on' : ''}" aria-pressed="${filt === c}">${icon(ROLE[c], 24)}${Object.values(HEROES).find(h => h.cls === c).role}</button>`).join('')}</div><p class="dim">${pct(T('In arrow direction +30% damage, against it −20%. Tap an element or a role to filter.'))} ${UP} ${T('Can be improved')}</p></div>
       <div class="two"><button class="btn teal" data-act="equip-team">${T('Equip team')}</button><button class="btn" data-act="strip">${T('Take off all gear')}</button></div>
       <div class="grid">${ks.map(k => heroCard(k, 'hero', S.team.includes(k) ? `<span class="in">${T('Team')}</span>` : '')).join('')}</div>
       <div class="row sp"><span class="dim">${T`Storage: ${S.gear.length} / ${G.BAG_MAX} items`}</span><button class="btn teal" data-act="fuse">${T('Fuse and salvage')}</button></div></div>`;
@@ -114,7 +116,7 @@ const sheets = {
   hero(k) {
     const h = HEROES[k], o = S.heroes[k], st = G.heroStats(S, k), top = `<div class="show" style="--c1:${RARITY[h.rar].color}70"><img class="fig" alt="${h.name}" src="assets/${k}.png"><div class="t"><h1>${h.name}</h1><p>${h.title}</p><p style="margin-top:6px">${o ? stars(o.star) : ''}</p></div>${flipBtns()}<button class="x" data-act="close" aria-label="${T('Close')}">×</button></div>
       <div><span class="tag" style="--el:${ELEMENTS[h.el].color}">${ELEMENTS[h.el].name}</span><span class="tag" style="--el:${RARITY[h.rar].color}">${RARITY[h.rar].name}</span><span class="tag" style="--el:#c9cfe6">${h.role}</span><p style="margin-top:8px">${h.bio}</p></div>`;
-    const skills = `<h3>${T('Skills')}</h3>${h.skills.map((s, i) => `<div class="skill"><span class="k">${icon(ICON(s, i), 28)}</span><div><b>${s.name}</b> <span class="dim">${i === 2 ? T('100 energy') : s.cd ? T`Cooldown ${s.cd}` : T('Base')}</span><p>${s.desc}</p></div></div>`).join('')}`;
+    const skills = `<h3>${T('Skills')}</h3>${h.skills.map((s, i) => `<div class="skill"><span class="k">${icon(ICON(s, i), 28)}</span><div><b>${s.name}</b> <span class="dim">${i === 2 ? T('100 energy') : s.cd ? T`Cooldown ${s.cd}` : T('Base')}</span><p>${pct(s.desc)}</p></div></div>`).join('')}`;
     if (!o) return open(top + `<div class="card">${Object.values(G.STORY_HEROES).includes(k) ? T('Not found yet. Available through signals or the campaign.') : T('Not found yet. Available through signals.')}</div>` + skills);
     const lvl = G.heroLevel(S, k), c = G.levelCost(lvl), cap = G.levelCap(o), sc = STAR_COST[o.star], inT = S.team.includes(k);
     open(top + `<div class="row sp"><h2>${T`Hero level ${lvl}`}<span class="dim"> / ${cap}</span></h2><span>${T('Power')} <b class="num">${fmt(G.heroPower(S, k))}</b></span></div>${lvl > o.lvl ? `<p class="dim">${T('Shares the level of your fourth strongest hero. Swapping heroes costs nothing.')}</p>` : ''}
@@ -129,7 +131,7 @@ const sheets = {
   },
   form(sel = -1) {
     const cell = i => S.team[i] ? heroCard(S.team[i], 'place', `<span class="in">${HEROES[S.team[i]].role}</span>`).replace('class="hero', `data-i="${i}" class="${i === sel ? 'sel ' : ''}hero`) : `<div class="hero empty">${T('Empty slot')}</div>`;
-    open(head(T('Formation')) + `<p>${T`${75}% of single attacks hit the front row. Put tanks there and keep damage dealers and healers in the back. Attacks on everyone hit both rows.`}</p><div class="form" id="form"><div><b>${T('Back')}</b>${cell(0)}${cell(2)}</div><div><b>${T('Front')}</b>${cell(1)}${cell(3)}</div><i>${icon('battle', 28)}</i></div>
+    open(head(T('Formation')) + `<p>${pct(T`${75}% of single attacks hit the front row. Put tanks there and keep damage dealers and healers in the back. Attacks on everyone hit both rows.`)}</p><div class="form" id="form"><div><b>${T('Back')}</b>${cell(0)}${cell(2)}</div><div><b>${T('Front')}</b>${cell(1)}${cell(3)}</div><i>${icon('battle', 28)}</i></div>
       <p class="dim">${sel < 0 ? T('Tap two heroes to swap their places.') : T`Who should ${HEROES[S.team[sel]].name} swap with?`}</p><button class="btn wide" data-act="arrange">${T('Arrange automatically')}</button>`, true);
   },
   slot([k, slot]) {
@@ -143,9 +145,9 @@ const sheets = {
       `<p class="dim">${T('Worn and improved items are never used up. They get better and keep their level.')}${kept ? ' ' + T`${kept} more are held back because your team can use them. Equip them first.` : ''}</p><button class="btn wide" data-act="junk" ${grey.length ? '' : 'disabled'}>${T`Salvage ${grey.length} commons`} <span class="cost">${icon('scrap', 20)}+${grey.reduce((a, g) => a + G.salvageValue(g), 0)}</span></button>`, true);
   },
   boosts() {
-    const row = (k, a) => { const l = G.adsLeft(S, k), on = a.boost && G.boosted(S, a.boost[0]); return `<div class="item"><span class="q">${icon(k === 'power' ? 'bolt' : k === 'loot' ? 'gift' : 'home', 30)}</span><div><b>${a.name}</b><br>${a.desc}${on ? `<br><b style="color:var(--amber)">${T`Active: ${dur(S.boosts[a.boost[0]] - Date.now())}`}</b>` : ''}</div><button class="btn go" data-act="ad" data-k="${k}" ${l < 1 ? 'disabled' : ''}>${icon('ad', 20)}${l}/${a.daily}</button></div>`; };
+    const row = (k, a) => { const l = G.adsLeft(S, k), on = a.boost && G.boosted(S, a.boost[0]); return `<div class="item"><span class="q">${icon(k === 'power' ? 'bolt' : k === 'loot' ? 'gift' : 'home', 30)}</span><div><b>${a.name}</b><br>${pct(a.desc)}${on ? `<br><b style="color:var(--amber)">${T`Active: ${dur(S.boosts[a.boost[0]] - Date.now())}`}</b>` : ''}</div><button class="btn go" data-act="ad" data-k="${k}" ${l < 1 ? 'disabled' : ''}>${icon('ad', 20)}${l}/${a.daily}</button></div>`; };
     open(head(T('Boosts')) + `<p>${T('Optional: watch a short video, get a boost. Durations add up.')}</p>` + ['power', 'loot', 'warp'].map(k => row(k, Mo.AD_PLACEMENTS[k])).join('') +
-      `<h3>${T('Longer boosts')}</h3><p class="dim">${T('Planned as a purchase in the final app. Free in this test, no money is charged.')}</p>` + Object.entries(Mo.PRODUCTS).map(([k, p]) => `<div class="item"><span class="q">${icon(p.boost[0] === 'power' ? 'bolt' : 'gift', 30)}</span><div><b>${p.name}</b><br>${p.desc}</div><button class="btn" data-act="buy" data-k="${k}">${T('Try')}</button></div>`).join('') + `<p class="dim">${T('Boosts only speed up your own progress. They will never count in battles against other players.')}</p>`, true);
+      `<h3>${T('Longer boosts')}</h3><p class="dim">${T('Planned as a purchase in the final app. Free in this test, no money is charged.')}</p>` + Object.entries(Mo.PRODUCTS).map(([k, p]) => `<div class="item"><span class="q">${icon(p.boost[0] === 'power' ? 'bolt' : 'gift', 30)}</span><div><b>${p.name}</b><br>${pct(p.desc)}</div><button class="btn" data-act="buy" data-k="${k}">${T('Try')}</button></div>`).join('') + `<p class="dim">${T('Boosts only speed up your own progress. They will never count in battles against other players.')}</p>`, true);
   },
   quests(kind) {
     kind ||= G.GOALS.find(k => G.goalsReady(S, k)) || 'day'; sheet = ['quests', kind]; const list = G.goals(S, kind).sort((a, b) => b.ready - a.ready || a.done - b.done), ready = list.filter(g => g.ready).length;
@@ -278,7 +280,7 @@ function endTour() { const main = tour.id === 1 || tour.id === 2; if (main) { S.
 function nextStep() { tour.steps.shift(); tour.steps.length ? showTour() : endTour(); }
 function showTour() {
   const s = tour.steps[0], t = $('#tip'); t.hidden = $('#spot').hidden = false; document.querySelector(s.at())?.scrollIntoView({ block: 'center' });
-  t.innerHTML = `<img alt="Glimm" src="assets/glimm.png"><p role="status">${s.text()}</p><div>${s.ok ? `<button class="btn go" data-t="ok">${T('Got it')}</button>` : `<button data-t="skip">${T('Skip')}</button>`}</div>`;
+  t.innerHTML = `<img alt="Glimm" src="assets/glimm.png"><p role="status">${pct(s.text())}</p><div>${s.ok ? `<button class="btn go" data-t="ok">${T('Got it')}</button>` : `<button data-t="skip">${T('Skip')}</button>`}</div>`;
 }
 // Rahmen und Hinweis folgen der Schaltflaeche, auch beim Scrollen oder Drehen
 function follow() {
@@ -318,12 +320,12 @@ async function battle(mode, train = 0, again = 0) { // train = Uebung mit Startt
   const head = () => { $('#bw').textContent = raid ? T`Turn ${Math.min(B.foeTurns + 1, G.RAID_LIMIT)}/${G.RAID_LIMIT} · ${Math.floor(B.damageDone / hp0 * 100)}%` : T`Wave ${Math.min(B.wave + 1, waves.length)}/${waves.length}`; };
   const hud = (u, sel, live, quiet) => {
     $('#bk').innerHTML = u.skills.map((s, i) => { const ok = B.ready(u, i); return `<button class="sk ${i === sel && live ? 'sel' : ''} ${i === 2 ? 'ult' : ''} ${i === 2 && ok ? 'full' : ''}" data-s="${i}" ${ok && live ? '' : 'disabled'}>${icon(ICON(s, i), 26)}${s.name}${u.cds[i] ? `<span class="cd">${u.cds[i]}</span>` : ''}${i === 2 ? `<span class="fill"><i style="width:${u.energy}%"></i></span>` : ''}</button>`; }).join('');
-    const s = u.skills[sel]; $('#bs').innerHTML = live ? `<b>${u.name}:</b> ${s.desc}${quiet ? '' : ` <b style="color:var(--amber)">${s.target === 'foe' ? T('Tap again or pick an enemy.') : s.target === 'ally' ? T('Tap again or pick an ally.') : T('Tap again to use.')}</b>`}` : T`${'<b>' + u.name + '</b>'}’s turn.`;
+    const s = u.skills[sel]; $('#bs').innerHTML = live ? `<b>${u.name}:</b> ${pct(s.desc)}${quiet ? '' : ` <b style="color:var(--amber)">${s.target === 'foe' ? T('Tap again or pick an enemy.') : s.target === 'ally' ? T('Tap again or pick an ally.') : T('Tap again to use.')}</b>`}` : T`${'<b>' + u.name + '</b>'}’s turn.`;
   };
   const ask = u => new Promise(res => {
     let sel = 0; const upd = () => { const sk = u.skills[sel]; V.targets = B.targets(u, sk).map(t => t.id); V.focusTarget = B.bestTarget(u, sk); hud(u, sel, true, step); if (step) { el.querySelectorAll('.sk').forEach((b, i) => b.classList.toggle('off', i !== only)); el.querySelector(mark)?.classList.add('pulse'); } };
     let step = steps[0]?.when(u) ? steps[0] : null, only = step ? step.only : null; const lock = step, mark = step && (step.mark || (only === 'foe' ? '#none' : `[data-s="${only}"]`)), coach = $('#coach');
-    if (step) { coach.hidden = false; coach.querySelector('p').textContent = step.text(u); coach.querySelector('[data-b=ok]').hidden = only !== 'ok'; V.coach = only === 'foe'; }
+    if (step) { coach.hidden = false; coach.querySelector('p').innerHTML = pct(step.text(u)); coach.querySelector('[data-b=ok]').hidden = only !== 'ok'; V.coach = only === 'foe'; }
     // Waehrend einer Lektion zaehlt nur die erklaerte Handlung, alles andere laesst den Hinweis wackeln
     const nope = () => { coach.classList.remove('nope'); void coach.offsetWidth; coach.classList.add('nope'); };
     const learned = () => { steps.shift(); if (!steps.length && !train) { S.seen[raid ? 'raidFight' : 'tut' + lesson] = 1; save(); } };
