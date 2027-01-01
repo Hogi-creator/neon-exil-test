@@ -78,8 +78,9 @@ const screens = {
     if (!free) return top + `<div class="card stack"><div class="row">${icon('lock', 36)}<h2>${T`Unlocks after Level ${G.stageInfo(G.RAID_STAGE).label}`}</h2></div><p>${T('Something huge is sleeping below the city. Beat the first boss and Glimm will find the way down.')}</p><div class="bar"><i style="width:${(S.stage - 1) / G.RAID_STAGE * 100}%"></i></div><p class="dim">${left > 1 ? T`${left} levels to go` : T('1 level to go')}</p></div><button class="btn go big wide" data-act="fight">${icon('battle', 26)}${T`Level ${G.stageInfo(S.stage).label}`}</button></div>`;
     return top + `
       <p>${T`Deal as much damage as you can within ${G.RAID_LIMIT} boss turns. You can’t lose: every share earns loot.`}</p>
+      <div class="card" id="tlvl"><div class="step"><button class="btn" data-act="titan" data-d="-1" aria-label="${T('Easier level')}" ${G.titanLevel(S) < 2 ? 'disabled' : ''}>‹</button><h2>${T`Titan level ${G.titanLevel(S)}`}</h2><button class="btn" data-act="titan" data-d="1" aria-label="${T('Harder level')}" ${G.titanLevel(S) >= G.titanMax(S) ? 'disabled' : ''}>›</button></div><p class="dim">${G.titanLevel(S) < G.titanMax(S) ? T('Earlier levels give 1 Signal Chip at most.') : T`Defeat this Titan completely to unlock level ${G.titanMax(S) + 1}.`}</p></div>
       <div class="card">${recBox(ENEMIES.boss_titan.el, T('Titan’s element'))}</div>
-      <div class="card" id="chests"><table>${G.RAID_TIERS.map((t, i) => `<tr><td>${T`Chest ${i + 1}: ${Math.round(t * 100)}% damage`}</td><td><span class="cost">${icon('signals', 20)}${[1, 1, 2, 2, 3][i]}</span> <span class="cost">${icon('credits', 20)}${fmt((100 + 45 * Math.max(6, S.stage)) * (i + 1))}</span></td></tr>`).join('')}</table></div>
+      <div class="card" id="chests"><table>${G.RAID_TIERS.map((t, i) => `<tr><td>${T`Chest ${i + 1}: ${Math.round(t * 100)}% damage`}</td><td><span class="cost">${icon('signals', 20)}${G.raidPrize(S, i + 1).signals}</span> <span class="cost">${icon('credits', 20)}${fmt(G.raidPrize(S, i + 1).credits)}</span></td></tr>`).join('')}</table></div>
       <button class="btn go big wide" data-act="raid" ${l < 1 ? 'disabled' : ''}>${icon('raid', 26)}${T`Attack (${l} left)`}</button>
       ${l < 1 && ad ? `<button class="btn wide" data-act="ad" data-k="raid">${icon('ad')}${T('Watch ad: +1 attempt')}</button>` : l < 1 ? `<p class="dim">${T('New attempts at midnight.')}</p>` : ''}</div>`;
   },
@@ -210,7 +211,7 @@ const acts = {
   claim(d) { got(G.claimGoal(S, sheet[1], d.k)); }, 'claim-all'() { got(G.claimAll(S, sheet[1])); },
   lang(d) { S.lang = d.k; setLang(d.k); labels(); render(); },
   sound() { S.sound = !S.sound; setSound(S.sound); render(); }, reset() { const l = lang; S = G.normalize({}); S.lang = l; setSound(true); close(); tab = 'home'; render(); intro(); },
-  fight: () => battle('stage'), train: () => battle('stage', 1), raid: () => { if (G.raidLeft(S) > 0) battle('raid'); }, none() {}, async begin() { close(); S.seen.intro = 1; busy = true; await scene(INTRO.lines); busy = false; battle('stage'); },
+  fight: () => battle('stage'), train: () => battle('stage', 1), raid: () => { if (G.raidLeft(S) > 0) battle('raid'); }, titan(d) { G.pickTitan(S, +d.d); render(); }, none() {}, async begin() { close(); S.seen.intro = 1; busy = true; await scene(INTRO.lines); busy = false; battle('stage'); },
 };
 // ---- Story ----
 // Eine Zeile je Sprecher ("Name: Text", mehrere mit Zeilenumbruch). Tippen blaettert weiter; auto = laeuft nach Lesezeit von selbst weiter.
@@ -347,7 +348,7 @@ async function battle(mode, train = 0, again = 0) { // train = Uebung mit Startt
     V.active = null; head(); if ([...V.v.values()].some(v => v.u.side && !B.units.includes(v.u)) && !B.result) { await V.wait(380); V.sync(); V.banner = { text: B.wave + 1 === waves.length && (info.boss || info.guest) && !raid ? T('Warning: Boss') : info.mini && !raid ? T`Mini-boss: ${ENEMIES[info.ch.mini].name}` : T`Wave ${B.wave + 1}`, l: 1.4, side: 1, color: '#ff4a5a' }; await V.enter(); } await V.wait(70);
   }
   $('#coach').hidden = true; removeEventListener('keydown', keys); const won = B.result === 'win' && !quit; await V.wait(500); let r, t, sub = '', next = '';
-  if (raid) { const f = B.result === 'win' ? 1 : B.damageDone / hp0; r = G.raidReward(S, f); r.tier ? sfx.win() : sfx.lose(); t = T`${Math.floor(f * 100)}%`; sub = r.tier ? T`Chest ${r.tier} reached` : T('Below 10% damage: no chest yet.'); }
+  if (raid) { const f = B.result === 'win' ? 1 : B.damageDone / hp0; r = G.raidReward(S, f); r.tier ? sfx.win() : sfx.lose(); t = T`${Math.floor(f * 100)}%`; sub = r.up ? `<b>${T`Titan level ${r.up} unlocked!`}</b>` : r.tier ? T`Chest ${r.tier} reached` : T('Below 10% damage: no chest yet.'); }
   else if (train) { r = {}; won ? sfx.win() : sfx.lose(); t = T('Training complete'); next = train === 1 && won ? `<button class="btn go big" data-b="next">${T('On to the special attack')}</button>` : ''; }
   else if (again) { r = {}; if (won) { G.quest(S, 'win'); sfx.win(); } else sfx.lose(); t = won ? T('Victory') : quit ? T('Retreat') : T('Defeat'); sub = won ? T('Practice: no loot, but it counts for your goals.') : ''; next = `<button class="btn go big" data-b="next">${T('Again')}</button>`; }
   else if (won) { if (lesson) S.seen['tut' + lesson] = 1; r = G.winStage(S); sfx.win(); t = T('Victory'); sub = r.isNew ? T`${HEROES[r.hero].name} joins your team` : r.hero ? T`${HEROES[r.hero].name}: +20 shards` : info.n === G.RAID_STAGE ? T('The Titan Raid is unlocked') : T`Level ${info.label} cleared`; next = tourDue() ? `<button class="btn go big" data-b="back">${T('Continue')}</button>` : `<button class="btn go big" data-b="next">${T`Level ${G.stageInfo(S.stage).label}`}</button>`; }

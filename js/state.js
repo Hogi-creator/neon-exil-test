@@ -1,7 +1,7 @@
 // Spielstand, Fortschritt, Wirtschaft. Ohne DOM.
 import { ELEMENTS, HEROES, ENEMIES, CHAPTERS, GEAR_SLOTS, RATES, STAR_COST, QUESTS, WEEKLY, ACHIEVEMENTS } from './data.js';
-import { T } from './i18n.js'; import { AD_PLACEMENTS } from './monetize.js';
-export const KEY = 'neon-exil-save', AFK_CAP = 12 * 3600e3, RAID_TRIES = 3, RAID_LIMIT = 14, GEAR_MAX = 10, BAG_MAX = 80, FUSE = 5, VERSION = '0.7.3';
+import { T } from './i18n.js'; import { AD_PLACEMENTS } from './monetize.js'; import { Battle } from './battle.js';
+export const KEY = 'neon-exil-save', AFK_CAP = 12 * 3600e3, RAID_TRIES = 3, RAID_LIMIT = 14, GEAR_MAX = 10, BAG_MAX = 80, FUSE = 5, VERSION = '0.7.4';
 const H = 3600e3;
 export const day = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(); };
 export function fresh(now = Date.now()) {
@@ -214,11 +214,24 @@ export function fuseAll(s) {
 // ---- Titan-Raid ----
 export const RAID_STAGE = 10, raidOpen = s => s.stage > RAID_STAGE; // frei nach Sieg in Level 1-10
 export const RAID_TIERS = [.1, .25, .5, .75, 1];
-export function raidBoss(s) { const n = Math.max(6, s.stage), b = foe('boss_titan', n, 1); return [[{ ...b, hp: b.hp * 2.6 }]]; }
+// Der Titan hat eine eigene Stufe, unabhaengig von der Kampagne: schneller Fortschritt macht den Raid nicht schwerer.
+// s.titan = hoechste freie Stufe (steigt nur durch einen vollen Sieg darauf), s.titanSel = gewaehlte Stufe.
+const titanN = t => 1 + 5 * t, titanAt = t => { const b = foe('boss_titan', titanN(t), 1); return [[{ ...b, hp: b.hp * 2.6 }]]; };
+// Startstufe: die hoechste, auf der das Team ohne Boost mindestens die Haelfte schafft
+function titanStart(s) {
+  const ok = t => { let d = 0; for (let i = 0; i < 5; i++) { const w = titanAt(t), b = new Battle(allyUnits(s, Date.now(), false), w, { seed: i + 1, foeTurnLimit: RAID_LIMIT }); b.run(); d += b.damageDone / w[0][0].hp; } return d / 5 >= .5; };
+  let t = 1; while (t < 200 && ok(t + 1)) t++; return t;
+}
+export const titanMax = s => s.titan ||= titanStart(s);
+export const titanLevel = s => Math.max(1, Math.min(titanMax(s), s.titanSel || titanMax(s)));
+export const pickTitan = (s, d) => { s.titanSel = Math.max(1, Math.min(titanMax(s), titanLevel(s) + d)); };
+export const raidBoss = s => titanAt(titanLevel(s));
+// Fruehere Stufen geben hoechstens 1 Funkchip, sonst lohnte sich das Wiederholen leichter Stufen am meisten
+export const raidPrize = (s, tier) => ({ credits: Math.round((100 + 45 * titanN(titanLevel(s))) * tier), signals: !tier ? 0 : titanLevel(s) < titanMax(s) ? 1 : tier >= 5 ? 2 : 1 });
 export const raidLeft = s => !raidOpen(s) ? 0 : RAID_TRIES + s.daily.extraRaid - s.daily.raid;
 export function raidReward(s, frac, rand = Math.random) {
-  const tier = RAID_TIERS.filter(t => frac >= t - 1e-9).length, n = Math.max(6, s.stage);
-  const r = { tier, credits: Math.round((100 + 45 * n) * tier), scrap: 6 * tier, signals: tier >= 5 ? 3 : tier >= 3 ? 2 : tier ? 1 : 0, gear: [] };
+  const tier = RAID_TIERS.filter(t => frac >= t - 1e-9).length, t = titanLevel(s), n = titanN(t);
+  const r = { tier, ...raidPrize(s, tier), scrap: 6 * tier, gear: [] }; if (tier >= 5 && t === titanMax(s)) { r.up = s.titan = t + 1; s.titanSel = 0; }
   if (tier) quest(s, 'win'); if (tier >= 5) quest(s, 'raidMax'); give(s, r); if (tier >= 2) r.gear.push(dropGear(s, n + tier * 5, rand, tier >= 4 ? 1 : 0)); return r;
 }
 

@@ -343,4 +343,7 @@ export default {
   'In arrow direction +30% damage, against it −20%. Tap an element or a role to filter.': 'In Pfeilrichtung +30 % Schaden, dagegen −20 %. Element oder Rolle antippen zum Filtern.', 'Can be improved': 'Verbesserbar',
   // 0.7.2
   '{0}% done': '{0} % geschafft', 'Partial loot, {0} of {1} left today.': 'Teilbeute, heute noch {0} von {1}.', 'Partial loot is used up for today.': 'Die Teilbeute für heute ist aufgebraucht.',
+  // 0.7.4
+  'Titan level {0}': 'Titan-Stufe {0}', 'Easier level': 'Leichtere Stufe', 'Harder level': 'Schwerere Stufe', 'Earlier levels give 1 Signal Chip at most.': 'Frühere Stufen geben höchstens 1 Funkchip.',
+  'Defeat this Titan completely to unlock level {0}.': 'Besiege diesen Titan ganz, um Stufe {0} freizuschalten.', 'Titan level {0} unlocked!': 'Titan-Stufe {0} freigeschaltet!',
 };
