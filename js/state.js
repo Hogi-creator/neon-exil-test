@@ -1,16 +1,16 @@
 // Spielstand, Fortschritt, Wirtschaft. Ohne DOM.
 import { ELEMENTS, HEROES, ENEMIES, CHAPTERS, GEAR_SLOTS, RATES, STAR_COST, QUESTS, WEEKLY, ACHIEVEMENTS } from './data.js';
-import { T } from './i18n.js'; import { AD_PLACEMENTS } from './monetize.js'; import { Battle } from './battle.js';
-export const KEY = 'neon-exil-save', AFK_CAP = 12 * 3600e3, RAID_TRIES = 3, RAID_LIMIT = 14, GEAR_MAX = 10, BAG_MAX = 80, FUSE = 5, VERSION = '0.7.4';
+import { T } from './i18n.js'; import { AD_PLACEMENTS } from './monetize.js';
+export const KEY = 'neon-exil-save', AFK_CAP = 12 * 3600e3, RAID_TRIES = 3, RAID_LIMIT = 14, GEAR_MAX = 10, BAG_MAX = 80, FUSE = 5, VERSION = '0.7.5';
 const H = 3600e3;
 export const day = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(); };
 export function fresh(now = Date.now()) {
   return { v: 1, credits: 600, cores: 120, scrap: 20, signals: 0, stage: 1, afk: now, heroes: { vexa: H0() }, team: ['vexa'], gear: [], gid: 0,
-    boosts: { power: 0, loot: 0 }, pity: { e: 0, l: 0 }, daily: null, weekly: null, life: {}, got: {}, auto: false, speed: 1, sound: true, seen: {}, guide: 0, story: true, told: 0, formed: false };
+    boosts: { power: 0, loot: 0 }, pity: { e: 0, l: 0 }, daily: null, weekly: null, life: {}, got: {}, auto: false, speed: 1, sound: true, seen: {}, guide: 0, story: true, told: 0, formed: false, titan: 1, titanSel: 0, titanV: 1 };
 }
 const H0 = () => ({ lvl: 1, star: 1, shards: 0, gear: {} });
 export function normalize(s, now = Date.now()) {
-  const f = fresh(now); s = { ...f, ...s, boosts: { ...f.boosts, ...s.boosts }, pity: { ...f.pity, ...s.pity }, life: { ...s.life }, got: { ...s.got } };
+  const f = fresh(now); s = { ...f, ...s, boosts: { ...f.boosts, ...s.boosts }, pity: { ...f.pity, ...s.pity }, life: { ...s.life }, got: { ...s.got }, ...(s.titanV ? {} : { titan: 1, titanSel: 0, titanV: 1 }) }; // titanV: seit 0.7.5 starten alle bei Titan-Stufe 1
   if (s.afk > now) s.afk = now; // Uhr zurueckgestellt
   if (!s.formed) s.team = arrange(s.team); // Spielstaende von vor der Aufstellung
   rollDay(s, now); return s;
@@ -217,17 +217,14 @@ export const RAID_TIERS = [.1, .25, .5, .75, 1];
 // Der Titan hat eine eigene Stufe, unabhaengig von der Kampagne: schneller Fortschritt macht den Raid nicht schwerer.
 // s.titan = hoechste freie Stufe (steigt nur durch einen vollen Sieg darauf), s.titanSel = gewaehlte Stufe.
 const titanN = t => 1 + 5 * t, titanAt = t => { const b = foe('boss_titan', titanN(t), 1); return [[{ ...b, hp: b.hp * 2.6 }]]; };
-// Startstufe: die hoechste, auf der das Team ohne Boost mindestens die Haelfte schafft
-function titanStart(s) {
-  const ok = t => { let d = 0; for (let i = 0; i < 5; i++) { const w = titanAt(t), b = new Battle(allyUnits(s, Date.now(), false), w, { seed: i + 1, foeTurnLimit: RAID_LIMIT }); b.run(); d += b.damageDone / w[0][0].hp; } return d / 5 >= .5; };
-  let t = 1; while (t < 200 && ok(t + 1)) t++; return t;
-}
-export const titanMax = s => s.titan ||= titanStart(s);
+export const titanMax = s => s.titan || 1;
 export const titanLevel = s => Math.max(1, Math.min(titanMax(s), s.titanSel || titanMax(s)));
 export const pickTitan = (s, d) => { s.titanSel = Math.max(1, Math.min(titanMax(s), titanLevel(s) + d)); };
 export const raidBoss = s => titanAt(titanLevel(s));
+// Voller Sieg auf der hoechsten Stufe: 2 Funkchips, alle 5 Stufen einer mehr, hoechstens 6
+export const titanChips = t => Math.min(6, 2 + Math.floor(t / 5));
 // Fruehere Stufen geben hoechstens 1 Funkchip, sonst lohnte sich das Wiederholen leichter Stufen am meisten
-export const raidPrize = (s, tier) => ({ credits: Math.round((100 + 45 * titanN(titanLevel(s))) * tier), signals: !tier ? 0 : titanLevel(s) < titanMax(s) ? 1 : tier >= 5 ? 2 : 1 });
+export const raidPrize = (s, tier) => ({ credits: Math.round((100 + 45 * titanN(titanLevel(s))) * tier), signals: !tier ? 0 : titanLevel(s) < titanMax(s) ? 1 : tier >= 5 ? titanChips(titanLevel(s)) : 1 });
 export const raidLeft = s => !raidOpen(s) ? 0 : RAID_TRIES + s.daily.extraRaid - s.daily.raid;
 export function raidReward(s, frac, rand = Math.random) {
   const tier = RAID_TIERS.filter(t => frac >= t - 1e-9).length, t = titanLevel(s), n = titanN(t);
